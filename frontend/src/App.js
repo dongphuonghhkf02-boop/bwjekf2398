@@ -53,7 +53,6 @@ import CookieConsentBanner from './components/public/CookieConsentBanner';
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
 import Customers from './pages/Customers';
-import Tasks from './pages/Tasks';
 import Settings from './pages/Settings'; // noqa — referenced from System hub legacy
 import ProxySettings from './pages/ProxySettings';
 import ParserControl from './pages/ParserControl';
@@ -64,12 +63,10 @@ import ParserTestLab from './pages/ParserTestLab';
 import CalculatorAdmin from './pages/CalculatorAdmin';
 import Customer360 from './pages/Customer360';
 import Lead360 from './pages/Lead360';
-import InsightsPage from './pages/InsightsPage';
 import ModerationPage from './pages/ModerationPage';
 import SourceHealthDashboard from './pages/admin/SourceHealthDashboard';
 import VinEngineDashboard from './pages/admin/VinEngineDashboard';
 import HistoryReportsAdmin from './pages/admin/HistoryReportsAdmin';
-import SecuritySettings from './pages/admin/SecuritySettings';
 import NotificationSettings from './pages/admin/NotificationSettings';
 import CarfaxAdminPage from './pages/admin/CarfaxAdminPage';
 import SystemPage from './pages/admin/SystemPage';
@@ -79,11 +76,10 @@ import RingostatAdminPage from './pages/admin/RingostatAdminPage';
 import AdminSystemSettingsPage from './pages/admin/AdminSystemSettingsPage';
 import NotificationsPage from './pages/NotificationsPage';
 
-// Cabinet — оставляем только заявки, фавориты, сравнение, расшаренное, история, профиль
+// Cabinet — оставляем только фавориты, сравнение, расшаренное, профиль, уведомления, dashboard
 import {
   CabinetLayout,
   CabinetDashboard,
-  CabinetRequests,
   CabinetProfile,
   CabinetNotifications,
 } from './pages/CustomerCabinet';
@@ -92,12 +88,7 @@ import Layout from './components/Layout';
 import FavoritesPage from './pages/cabinet/FavoritesPage';
 import ComparePage from './pages/cabinet/ComparePage';
 import SharedCarsPage from './pages/cabinet/SharedCarsPage';
-import HistoryPage from './pages/cabinet/HistoryPage';
-import HistoryReportsPage from './pages/cabinet/HistoryReportsPage';
 
-// Security / audit
-import LoginAuditPage from './pages/security/LoginAuditPage';
-import AdminSecurityPage from './pages/security/AdminSecurityPage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
 
 import { initAnalytics } from './utils/analytics';
@@ -303,8 +294,6 @@ function App() {
                       <Route path="/cabinet" element={<Navigate to="/cabinet/test_customer_001" replace />} />
                       <Route path="/cabinet/favorites" element={<FavoritesPage />} />
                       <Route path="/cabinet/compare" element={<ComparePage />} />
-                      <Route path="/cabinet/history" element={<HistoryPage />} />
-                      <Route path="/cabinet/history-reports" element={<HistoryReportsPage />} />
 
                       <Route path="/cabinet/:customerId" element={<CabinetLayout />}>
                         <Route index element={<CabinetDashboard />} />
@@ -312,8 +301,6 @@ function App() {
                         <Route path="favorites" element={<FavoritesPage />} />
                         <Route path="compare" element={<ComparePage />} />
                         <Route path="shared" element={<SharedCarsPage />} />
-                        <Route path="history" element={<HistoryPage />} />
-                        <Route path="requests" element={<CabinetRequests />} />
                         <Route path="profile" element={<CabinetProfile />} />
                       </Route>
 
@@ -332,7 +319,6 @@ function App() {
                         <Route path="leads/:id" element={<Lead360 />} />
                         <Route path="customers" element={<Customers />} />
                         <Route path="customers/:id/360" element={<Customer360 />} />
-                        <Route path="tasks" element={<Tasks />} />
 
                         {/* Calculator */}
                         <Route path="calculator" element={<CalculatorAdmin />} />
@@ -350,9 +336,7 @@ function App() {
                         <Route path="source-health" element={<SourceHealthDashboard />} />
                         <Route path="vin-engine" element={<VinEngineDashboard />} />
 
-                        {/* Insights / Moderation */}
-                        <Route path="insights" element={<InsightsPage />} />
-                        <Route path="analytics" element={<Navigate to="/admin/insights?tab=traffic" replace />} />
+                        {/* Moderation */}
                         <Route path="moderation" element={<ModerationPage />} />
                         <Route path="listings/moderation" element={<ModerationPage />} />
 
@@ -361,10 +345,7 @@ function App() {
                         <Route path="notification-settings" element={<NotificationSettings />} />
                         <Route path="settings/notifications" element={<NotificationsHubPage />} />
 
-                        {/* Security */}
-                        <Route path="security" element={<AdminSecurityPage />} />
-                        <Route path="security-legacy" element={<SecuritySettings />} />
-                        <Route path="login-audit" element={<LoginAuditPage scope="admin" />} />
+                        {/* Password (2FA setup lives inside /admin/settings) */}
                         <Route path="profile/password" element={<ChangePasswordPage />} />
 
                         {/* History / Carfax / Ringostat */}

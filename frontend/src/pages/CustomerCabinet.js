@@ -56,14 +56,12 @@ import CabinetLangPicker from '../components/cabinet/CabinetLangPicker';
 
 // Simplified Sidebar Navigation
 // Удалено: orders, watchlist (VIN-tracking), invoices, shipping (delivery),
-// contracts — по решению владельца проекта.
+// contracts, history, requests — по решению владельца проекта.
 const NAV_ITEMS = [
   { path: '', labelKey: 'cab_nav_home', icon: House },
   { path: 'favorites', labelKey: 'cab_nav_favorites', icon: Heart },
   { path: 'compare', labelKey: 'cab_nav_comparison', icon: Scales },
   { path: 'shared', labelKey: 'cab_nav_shared', icon: ShareNetwork },
-  { path: 'history', labelKey: 'cab_nav_history', icon: ShareNetwork },
-  { path: 'requests', labelKey: 'cab_nav_requests', icon: FileText },
   { path: 'notifications', labelKey: 'cab_nav_notifications', icon: Bell },
   { path: 'profile', labelKey: 'cab_nav_profile', icon: User },
 ];
@@ -338,361 +336,72 @@ const CabinetLayoutInner = () => {
 
 // ============ NEW DASHBOARD - CUSTOMER JOURNEY UI ============
 export const CabinetDashboard = () => {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const { customerId } = useParams();
-  const [data, setData] = useState(null);
+  const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadDashboard();
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await axios.get(`${API_URL}/api/customer-cabinet/${customerId}/profile`);
+        if (!cancelled) setCustomer(res.data || null);
+      } catch (e) {
+        if (!cancelled) setCustomer(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [customerId]);
 
-  const loadDashboard = async () => {
-    try {
-      const res = await axios.get(`${API_URL}/api/customer-cabinet/${customerId}/dashboard`);
-      setData(res.data);
-    } catch (error) {
-      toast.error(t('adm_loading_error'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (loading) return <LoadingState />;
-  if (!data) return <ErrorState />;
 
-  const { customer, activeDeals, latestTimeline, nextAction, manager } = data;
-  
-  // Get primary active deal (most recent or in-progress)
-  const primaryDeal = activeDeals?.[0];
-  const currentStep = primaryDeal ? (STATUS_TO_STEP[primaryDeal.status] || 0) : 0;
-  const progressPercent = primaryDeal ? Math.round(((currentStep + 1) / PROCESS_STEPS.length) * 100) : 0;
-
-  // Determine CTA based on status
-  const getCTA = () => {
-    if (!primaryDeal) return null;
-    
-    const status = primaryDeal.status;
-    
-    if (status === 'contract_pending') {
-      return { label: t('adm_sign_contract'), action: 'contract', urgent: true };
-    }
-    if (status === 'deposit_pending' || status === 'payment_pending') {
-      return { label: t('adm_pay'), action: 'payment', urgent: true };
-    }
-    if (['in_transit', 'shipping', 'at_port'].includes(status)) {
-      return { label: t('adm_view_delivery'), action: 'shipping', urgent: false };
-    }
-    return null;
-  };
-
-  const cta = getCTA();
-  const statusLabels = {
-    'new': t('adm3_9db2488492'),
-    'negotiation': t('adm3_c366cc7eed'),
-    'contract_pending': t('adm3_fc2ebbddad'),
-    'contract_signed': t('adm3_df82fecabe'),
-    'deposit_pending': t('adm3_c0d1b23405'),
-    'deposit_paid': t('adm3_38a653a066'),
-    'payment_pending': t('adm3_68c17f3945'),
-    'payment_complete': t('adm3_6d8c085082'),
-    'auction_won': t('adm3_949a1ca031'),
-    'in_transit': t('adm3_2ddf5e05c5'),
-    'shipping': t('adm3_b973ee8690'),
-    'at_port': t('adm3_54e8e23710'),
-    'customs': t('adm3_e7a53a452b'),
-    'delivered': t('adm3_f5cce37a63'),
-    'completed': t('adm3_0083ce05cc'),
-  };
+  const name = customer?.firstName || customer?.name || customer?.email || t('adm3_313ec9c7c2');
 
   return (
     <div className="space-y-4" data-testid="cabinet-dashboard">
-      
-      {/* 1. HEADER - Compact Greeting + Status + CTA */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white border border-[#E4E4E7] rounded-2xl p-5"
+        className="bg-white border border-[#E4E4E7] rounded-2xl p-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-[#18181B]">
-              {t('r9_hello')}{customer.firstName || customer.name || t('adm3_313ec9c7c2')}!
-            </h1>
-            {primaryDeal && (
-              <p className="text-sm text-[#71717A] mt-1">
-                {t('adm_status_3')} <span className={`font-semibold ${
-                  cta?.urgent ? 'text-amber-600' : 'text-[#18181B]'
-                }`}>{statusLabels[primaryDeal.status] || primaryDeal.status}</span>
-              </p>
-            )}
-          </div>
-          
-          {cta && (
-            <Link
-              to={`/cabinet/${customerId}/${cta.action === 'contract' ? 'contracts' : cta.action === 'payment' ? 'invoices' : 'shipping'}`}
-              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                cta.urgent 
-                  ? 'bg-[#18181B] text-white hover:bg-[#27272A]' 
-                  : 'bg-[#F4F4F5] text-[#18181B] hover:bg-[#E4E4E7]'
-              }`}
-              data-testid="main-cta"
-            >
-              {cta.label}
-            </Link>
-          )}
-        </div>
-
-        {/* Progress Bar */}
-        {primaryDeal && (
-          <div className="mt-4">
-            <div className="h-2 bg-[#E4E4E7] rounded-full overflow-hidden">
-              <motion.div 
-                className="h-full bg-[#18181B]" 
-                initial={{ width: 0 }}
-                animate={{ width: `${progressPercent}%` }}
-                transition={{ duration: 0.5 }}
-              />
-            </div>
-            <p className="text-xs text-[#71717A] mt-2">
-              {t('r9_stage')} {currentStep + 1} {t('r9_from')} {PROCESS_STEPS.length} {t('r9_em_dash')} {t(PROCESS_STEPS[currentStep]?.labelKey || '')}
-            </p>
-          </div>
-        )}
+        <h1 className="text-2xl font-bold text-[#18181B]">
+          {t('r9_hello')} {name}!
+        </h1>
+        <p className="text-sm text-[#71717A] mt-2">
+          {t('adm_browse_our_catalog_and_choose_your_dream_car')}
+        </p>
       </motion.div>
 
-      {/* 2. ACTION ALERT - If urgent action needed */}
-      {nextAction && (
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className={`rounded-2xl p-5 ${
-            nextAction.urgency === 'high' 
-              ? 'bg-amber-50 border border-amber-200' 
-              : 'bg-emerald-50 border border-emerald-200'
-          }`}
-          data-testid="action-alert"
-        >
-          <div className="flex items-start gap-4">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              nextAction.urgency === 'high' ? 'bg-amber-500' : 'bg-emerald-500'
-            }`}>
-              <Warning size={20} weight="fill" className="text-white" />
-            </div>
-            <div className="flex-1">
-              <h3 className="font-semibold text-[#18181B]">{tSeed(nextAction.title, lang)}</h3>
-              <p className="text-sm text-[#71717A] mt-1">{tSeed(nextAction.description, lang)}</p>
-            </div>
-            {nextAction.dealId && (
-              <Link 
-                to={`/cabinet/${customerId}/orders/${nextAction.dealId}`}
-                className="bg-[#18181B] text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-[#27272A]"
-              >
-                {t('adm_view_2')}
-              </Link>
-            )}
-          </div>
-        </motion.div>
-      )}
-
-      {/* 3. VEHICLE BLOCK - The main thing customer wants to see */}
-      {primaryDeal && (
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="bg-white border border-[#E4E4E7] rounded-2xl overflow-hidden"
-          data-testid="vehicle-block"
-        >
-          <div className="p-5">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 bg-[#F4F4F5] rounded-xl flex items-center justify-center shrink-0">
-                <Car size={24} className="text-[#18181B]" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h2 className="font-bold text-lg text-[#18181B]">
-                  {primaryDeal.title || primaryDeal.vehicleTitle || t('adm3_6bb3f7cdae')}
-                </h2>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-[#71717A]">
-                  <span>VIN: {primaryDeal.vin || '—'}</span>
-                  {primaryDeal.lot && <span>{t('adm3_f7e5135666')} {primaryDeal.lot}</span>}
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-lg font-bold text-[#18181B]">${(primaryDeal.clientPrice || 0).toLocaleString()}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Shipping Status - If applicable */}
-          {['in_transit', 'shipping', 'at_port', 'customs', 'delivered'].includes(primaryDeal.status) && (
-            <div className="border-t border-[#E4E4E7] p-5 bg-[#FAFAFA]">
-              <div className="flex items-center gap-3 mb-3">
-                <MapPin size={18} className="text-[#71717A]" />
-                <span className="text-sm font-medium text-[#18181B]">{t('adm_current_status')}</span>
-                <span className="text-sm text-emerald-600 font-semibold">
-                  {primaryDeal.shippingStatus || statusLabels[primaryDeal.status]}
-                </span>
-              </div>
-              
-              {primaryDeal.eta && (
-                <div className="flex items-center gap-3">
-                  <Clock size={18} className="text-[#71717A]" />
-                  <span className="text-sm text-[#71717A]">{t('adm_eta')}</span>
-                  <span className="text-sm font-semibold text-[#18181B]">
-                    {primaryDeal.etaDays ? `${primaryDeal.etaDays}${t('r9_days')}` : new Date(primaryDeal.eta).toLocaleDateString(getLocale())}
-                  </span>
-                </div>
-              )}
-
-              {primaryDeal.containerNumber && (
-                <div className="flex items-center gap-3 mt-2">
-                  <Package size={18} className="text-[#71717A]" />
-                  <span className="text-sm text-[#71717A]">{t('adm_container_4')}</span>
-                  <span className="text-sm font-mono text-[#18181B]">{primaryDeal.containerNumber}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* View Details Link */}
-          <Link 
-            to={`/cabinet/${customerId}/orders/${primaryDeal.id}`}
-            className="block border-t border-[#E4E4E7] p-3 text-center text-sm font-medium text-[#18181B] hover:bg-[#F4F4F5] transition-colors"
-          >
-            {t('adm_order_details')} <ArrowRight size={14} className="inline ml-1" />
-          </Link>
-        </motion.div>
-      )}
-
-      {/* 4. TIMELINE - What's happening (vertical) */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="bg-white border border-[#E4E4E7] rounded-2xl p-5"
-        data-testid="timeline-block"
+        transition={{ delay: 0.1 }}
+        className="bg-white border border-[#E4E4E7] rounded-2xl p-8 text-center"
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-semibold text-[#18181B]">{t('adm_process_progress')}</h2>
-          <Link to={`/cabinet/${customerId}/timeline`} className="text-xs text-[#71717A] hover:text-[#18181B]">
-            {t('adm_all_events')}
-          </Link>
+        <div className="w-16 h-16 bg-[#F4F4F5] rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <Car size={32} className="text-[#71717A]" />
         </div>
-
-        {latestTimeline && latestTimeline.length > 0 ? (
-          <div className="space-y-0">
-            {latestTimeline.slice(0, 5).map((event, idx) => (
-              <div key={event.id} className="flex gap-3">
-                {/* Vertical Line */}
-                <div className="flex flex-col items-center">
-                  <div className={`w-3 h-3 rounded-full shrink-0 ${
-                    idx === 0 ? 'bg-emerald-500' : 'bg-[#E4E4E7]'
-                  }`} />
-                  {idx < latestTimeline.length - 1 && idx < 4 && (
-                    <div className="w-0.5 h-full min-h-[40px] bg-[#E4E4E7]" />
-                  )}
-                </div>
-                {/* Content */}
-                <div className="pb-4">
-                  <p className={`text-sm font-medium ${idx === 0 ? 'text-[#18181B]' : 'text-[#71717A]'}`}>
-                    {tSeed(event.title || formatEventType(event.type), lang)}
-                  </p>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    {event.timestamp || event.createdAt
-                      ? new Date(event.timestamp || event.createdAt).toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'ru' ? 'bg-BG' : getLocale())
-                      : ''}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-[#71717A] text-center py-4">{t('adm_no_events_yet')}</p>
-        )}
+        <h2 className="text-lg font-semibold text-[#18181B]">{t('adm_no_active_orders_yet')}</h2>
+        <p className="text-sm text-[#71717A] mt-2 mb-6">
+          {t('adm_browse_our_catalog_and_choose_your_dream_car')}
+        </p>
+        <Link
+          to="/catalog"
+          className="inline-flex items-center gap-2 bg-[#18181B] text-white px-6 py-3 rounded-xl font-medium hover:bg-[#27272A]"
+        >
+          <Car size={18} />
+          {t('adm_view_car') || 'Browse catalog'}
+        </Link>
       </motion.div>
-
-      {/* 5. MANAGER CONTACT - Compact */}
-      {manager && (
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="bg-[#18181B] text-white rounded-2xl p-5"
-          data-testid="manager-block"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 bg-white/10 rounded-xl flex items-center justify-center shrink-0">
-              <User size={22} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white/60 text-xs">{t('adm_your_manager')}</p>
-              <h3 className="font-semibold">{manager.name}</h3>
-            </div>
-            <div className="flex gap-2">
-              {manager.phone && (
-                <a href={`tel:${manager.phone}`} className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center hover:bg-white/20">
-                  <Phone size={18} />
-                </a>
-              )}
-              {manager.email && (
-                <a href={`mailto:${manager.email}`} className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center hover:bg-white/20">
-                  <Envelope size={18} />
-                </a>
-              )}
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* No active orders - Show call to action */}
-      {!primaryDeal && (
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="bg-white border border-[#E4E4E7] rounded-2xl p-8 text-center"
-        >
-          <div className="w-16 h-16 bg-[#F4F4F5] rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <Car size={32} className="text-[#71717A]" />
-          </div>
-          <h2 className="text-lg font-semibold text-[#18181B]">{t('adm_no_active_orders_yet')}</h2>
-          <p className="text-sm text-[#71717A] mt-2 mb-6">
-            {t('adm_browse_our_catalog_and_choose_your_dream_car')}
-          </p>
-          <Link
-            to="/vehicles"
-            className="inline-flex items-center gap-2 bg-[#18181B] text-white px-6 py-3 rounded-xl font-medium hover:bg-[#27272A]"
-          >
-            <Car size={18} />
-            {t('adm_view_car')}
-          </Link>
-        </motion.div>
-      )}
     </div>
   );
 };
 
-// Helper function
-const formatEventType = (type) => {
-  const labels = {
-    'lead_created': t('adm3_ed6602e2d0'),
-    'deal_created': t('adm3_d91bd5227b'),
-    'deposit_created': t('adm3_47c22c3f3f'),
-    'deposit_confirmed': t('adm3_aedbdb6d44'),
-    'contract_sent': t('adm3_851dfb0115'),
-    'contract_signed': t('adm3_df82fecabe'),
-    'payment_received': t('adm3_f8109de19d'),
-    'auction_won': t('adm3_949a1ca031'),
-    'shipping_started': t('adm3_cfb41abe6a'),
-    'arrived_at_port': t('adm3_9536f28936'),
-    'customs_cleared': t('adm3_850228c963'),
-    'delivered': t('adm3_f5cce37a63'),
-  };
-  return labels[type] || type;
-};
-
+// Helper function (kept for legacy formatters elsewhere)
+const formatEventType = (type) => type;
 // ============ ORDERS PAGE ============
 export const CabinetOrders = () => {
   const { t } = useLang();

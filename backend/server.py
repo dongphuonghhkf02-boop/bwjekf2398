@@ -4043,6 +4043,7 @@ except Exception as _e:
 # analytics_funnel — реальная воронка продаж (заменяет mock /api/journey/*)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] analytics_funnel disabled — Analytics & Insights page removed")
     from app.routers import analytics_funnel as _funnel_mod
     fastapi_app.include_router(_funnel_mod.router)
     logger.info(
@@ -4274,6 +4275,7 @@ except Exception as _e:
 #                               encapsulated inside the service module)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_intent disabled — Insights page removed")
     from app.routers import admin_intent as _admin_intent_mod
     fastapi_app.include_router(_admin_intent_mod.router)
     logger.info("[admin_intent] router mounted: %d routes",
@@ -4282,6 +4284,7 @@ except Exception as _e:
     logger.exception("[admin_intent] failed to mount router: %s", _e)
 
 try:
+    raise ImportError("[cleanup] admin_engagement disabled — Insights page removed")
     from app.routers import admin_engagement as _admin_engagement_mod
     fastapi_app.include_router(_admin_engagement_mod.router)
     logger.info("[admin_engagement] router mounted: %d routes",
@@ -4318,6 +4321,7 @@ except Exception as _e:
     logger.exception("[auth_extra] failed to mount router: %s", _e)
 
 try:
+    raise ImportError("[cleanup] login_audit disabled — Login Audit page removed")
     from app.routers import login_audit as _login_audit_mod
     fastapi_app.include_router(_login_audit_mod.admin_router)
     fastapi_app.include_router(_login_audit_mod.team_router)
@@ -4332,11 +4336,12 @@ except Exception as _e:
 try:
     from app.routers import auth_security_extras as _ase_mod
     fastapi_app.include_router(_ase_mod.me_router)
-    fastapi_app.include_router(_ase_mod.admin_extra_router)
+    # [cleanup] admin_extra_router DISABLED — team-lead OTP / manager daily-reset
+    #          / manager-relogins admin surface removed. Only per-user 2FA (me_router) kept.
+    # fastapi_app.include_router(_ase_mod.admin_extra_router)
     logger.info(
-        "[auth_security_extras] routers mounted: me=%d, admin_extra=%d",
+        "[auth_security_extras] me_router mounted: %d routes (admin_extra_router disabled by cleanup)",
         sum(1 for _ in _ase_mod.me_router.routes),
-        sum(1 for _ in _ase_mod.admin_extra_router.routes),
     )
 except Exception as _e:
     logger.exception("[auth_security_extras] failed to mount routers: %s", _e)
@@ -6188,129 +6193,9 @@ async def list_customers(limit: int = 50, skip: int = 0):
     return {"success": True, "data": items, "items": items, "total": total}
 
 
-@fastapi_app.get("/api/tasks/eligible-assignees")
-async def list_eligible_task_assignees(current_user: Dict[str, Any] = Depends(require_user)):
-    """Return staff members the current user can assign tasks to.
-
-    Role matrix (per project spec):
-      - admin / master_admin / owner → can assign to team_lead AND manager
-      - team_lead                    → can assign to manager only
-      - manager                      → cannot create tasks (returns 403)
-    """
-    role = (current_user.get("role") or "").lower()
-    if role in ("admin", "master_admin", "owner"):
-        allowed_roles = ["team_lead", "manager"]
-    elif role == "team_lead":
-        allowed_roles = ["manager"]
-    else:
-        # Manager / user / customer — cannot create tasks.
-        raise HTTPException(
-            status_code=403,
-            detail="Your role is not allowed to create tasks. Only admin and team_lead can.",
-        )
-
-    cursor = db.staff.find(
-        {"role": {"$in": allowed_roles}, "is_active": {"$ne": False}},
-        {"_id": 0, "password": 0, "passwordHash": 0},
-    ).sort([("role", 1), ("name", 1)])
-    items = await cursor.to_list(length=500)
-    # Normalise the shape the frontend dropdown expects.
-    for s in items:
-        s["id"] = s.get("id") or s.get("managerId") or s.get("staff_id")
-        s["displayName"] = s.get("name") or s.get("email") or s["id"]
-    return {"success": True, "items": items, "allowedRoles": allowed_roles}
 
 
-@fastapi_app.get("/api/tasks")
-async def list_tasks(
-    assigneeId: Optional[str] = None,
-    status: Optional[str] = None,
-    limit: int = 50,
-    current_user: Dict[str, Any] = Depends(require_user),
-):
-    """List tasks.
 
-    Visibility rules:
-      - admin / master_admin / owner → see every task
-      - team_lead                    → sees tasks they created OR are assigned to
-      - manager                      → sees only tasks assigned to themselves
-    """
-    role = (current_user.get("role") or "").lower()
-    me = current_user.get("id") or current_user.get("managerId")
-
-    query: Dict[str, Any] = {}
-    if status:
-        query["status"] = status
-
-    if role in ("admin", "master_admin", "owner"):
-        if assigneeId:
-            query["assigneeId"] = assigneeId
-    elif role == "team_lead":
-        # Tasks I created OR tasks assigned to me.
-        scope_or = [{"createdBy": me}, {"assigneeId": me}]
-        if assigneeId:
-            # Still allow filtering to a specific assignee, but only inside my scope.
-            query["$and"] = [{"$or": scope_or}, {"assigneeId": assigneeId}]
-        else:
-            query["$or"] = scope_or
-    else:
-        # Manager / staff: only own tasks.
-        query["assigneeId"] = me
-
-    cursor = db.tasks.find(query, {"_id": 0}).sort("dueDate", 1).limit(limit)
-    items = await cursor.to_list(length=limit)
-    return {"success": True, "data": items, "items": items}
-
-@fastapi_app.patch("/api/tasks/{task_id}")
-async def update_task(
-    task_id: str,
-    data: Dict[str, Any] = Body(...),
-    current_user: Dict[str, Any] = Depends(require_user),
-):
-    """Update a task.
-
-    Permission rules:
-      - admin: any task, any field
-      - team_lead: tasks they created or are assigned to — any field
-      - manager: only tasks assigned to them, and only the `status` field
-    """
-    task = await db.tasks.find_one(
-        {"$or": [{"id": task_id}, {"taskId": task_id}]}, {"_id": 0}
-    )
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-
-    role = (current_user.get("role") or "").lower()
-    me = current_user.get("id") or current_user.get("managerId")
-
-    if role in ("admin", "master_admin", "owner"):
-        allowed = data
-    elif role == "team_lead":
-        if task.get("createdBy") != me and task.get("assigneeId") != me:
-            raise HTTPException(status_code=403, detail="You can only update tasks you created or are assigned to")
-        allowed = data
-    elif role == "manager":
-        if task.get("assigneeId") != me:
-            raise HTTPException(status_code=403, detail="You can only update tasks assigned to you")
-        # Managers may only flip status — not reassign, retitle, or push the due date.
-        allowed = {k: v for k, v in data.items() if k in {"status", "result", "completedAt", "startedAt"}}
-        if not allowed:
-            raise HTTPException(status_code=400, detail="No mutable field for your role")
-    else:
-        raise HTTPException(status_code=403, detail="Not allowed")
-
-    # Accept either the canonical `id` (used by /api/tasks list) or the
-    # legacy `taskId` field. Both are stored on every doc by create_task,
-    # but historical updates were filtered by `taskId` only — leaving
-    # admin-side status changes (which key off `task.id`) as silent no-ops
-    # when the legacy alias was missing.
-    res = await db.tasks.update_one(
-        {"$or": [{"id": task_id}, {"taskId": task_id}]},
-        {"$set": allowed},
-    )
-    if res.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return {"success": True, "matched": res.matched_count, "modified": res.modified_count}
 
 
 
@@ -15346,145 +15231,12 @@ _REMINDER_CHANNEL_ALLOWED = {"email", "in_app", "telegram", "sms"}
 # TASKS EXTENDED ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.post("/api/tasks")
-async def create_task(
-    data: Dict[str, Any] = Body(...),
-    current_user: Dict[str, Any] = Depends(require_user),
-):
-    """Create a task.
-
-    Role matrix:
-      - admin / master_admin / owner → may assign to team_lead OR manager
-      - team_lead                    → may assign to manager only
-      - manager                      → forbidden (managers EXECUTE tasks)
-
-    The `assigneeId` is REQUIRED and must point at an active staff member
-    whose role is in the caller's allowed set. We do NOT silently drop
-    invalid assignees — we 400 so the frontend shows the real reason.
-    """
-    role = (current_user.get("role") or "").lower()
-    if role in ("admin", "master_admin", "owner"):
-        allowed_assignee_roles = {"team_lead", "manager"}
-    elif role == "team_lead":
-        allowed_assignee_roles = {"manager"}
-    else:
-        raise HTTPException(
-            status_code=403,
-            detail="Your role is not allowed to create tasks. Only admin and team_lead can.",
-        )
-
-    assignee_id = (data.get("assigneeId") or "").strip()
-    if not assignee_id:
-        raise HTTPException(status_code=400, detail="assigneeId is required")
-
-    assignee = await db.staff.find_one({"id": assignee_id}, {"_id": 0, "password": 0})
-    if not assignee:
-        raise HTTPException(status_code=400, detail=f"Assignee not found: {assignee_id}")
-    assignee_role = (assignee.get("role") or "").lower()
-    if assignee_role not in allowed_assignee_roles:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Your role ({role}) cannot assign tasks to a {assignee_role}. "
-                f"Allowed assignee roles: {sorted(allowed_assignee_roles)}"
-            ),
-        )
-
-    title = (data.get("title") or "").strip()
-    if not title:
-        raise HTTPException(status_code=400, detail="title is required")
-
-    # Compute id ONCE so the legacy `taskId` alias stays exactly equal to
-    # the canonical `id`. Previously each f-string called datetime.now()
-    # separately, producing two micro-second-different timestamps that
-    # diverged after Python stringified them (trailing-zero stripping),
-    # which is why update_task historically had to fall back to a $or query.
-    _now = datetime.now(timezone.utc)
-    _id = f"task-{_now.timestamp()}"
-    task = {
-        "id": _id,
-        "taskId": _id,
-        "title": title,
-        "description": data.get("description"),
-        "type": data.get("type", "general"),
-        "assigneeId": assignee_id,
-        "assigneeRole": assignee_role,
-        "assigneeName": assignee.get("name") or assignee.get("email"),
-        "leadId": data.get("leadId"),
-        "dealId": data.get("dealId"),
-        "dueDate": data.get("dueDate") or None,
-        "priority": data.get("priority", "medium"),
-        "status": "pending",
-        "createdBy": current_user.get("id") or current_user.get("managerId"),
-        "createdByRole": role,
-        "createdByName": current_user.get("name") or current_user.get("email"),
-        "created_at": _now.isoformat(),
-    }
-    await db.tasks.insert_one(task)
-    # Motor mutates `task` to attach the bson ObjectId `_id` after insert,
-    # which FastAPI's jsonable_encoder cannot serialise → 500 on the create
-    # path. Strip it before responding so the frontend gets a clean payload.
-    task.pop("_id", None)
-    return {"success": True, "task": task}
 
 # IMPORTANT: Specific routes MUST be before /{task_id} dynamic route!
-@fastapi_app.get("/api/tasks/active")
-async def active_tasks():
-    """Active tasks - MUST be before /{task_id}"""
-    cursor = db.tasks.find({"status": {"$ne": "completed"}}, {'_id': 0}).limit(100)
-    items = await cursor.to_list(length=100)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/tasks/queue")
-async def task_queue():
-    """Task queue - MUST be before /{task_id}"""
-    cursor = db.tasks.find({"status": "pending"}, {'_id': 0}).sort('dueDate', 1).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/tasks/stats")
-async def task_stats():
-    """Task statistics - MUST be before /{task_id}"""
-    return {
-        "success": True,
-        "stats": {
-            "total": await db.tasks.count_documents({}),
-            "pending": await db.tasks.count_documents({"status": "pending"}),
-            "completed": await db.tasks.count_documents({"status": "completed"}),
-            "overdue": 0
-        }
-    }
 
-@fastapi_app.get("/api/tasks/{task_id}")
-async def get_task(task_id: str):
-    """Get task by ID - MUST be after specific routes"""
-    task = await db.tasks.find_one({"$or": [{"id": task_id}, {"taskId": task_id}]}, {'_id': 0})
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return {"success": True, "data": task}
 
-@fastapi_app.delete("/api/tasks/{task_id}")
-async def delete_task(task_id: str, current_user: Dict[str, Any] = Depends(require_user)):
-    """Delete task.
-
-    - admin / master_admin / owner → any task
-    - team_lead → only tasks they created
-    - manager → forbidden
-    """
-    role = (current_user.get("role") or "").lower()
-    if role not in ("admin", "master_admin", "owner", "team_lead"):
-        raise HTTPException(status_code=403, detail="Not allowed")
-    if role == "team_lead":
-        me = current_user.get("id") or current_user.get("managerId")
-        task = await db.tasks.find_one(
-            {"$or": [{"id": task_id}, {"taskId": task_id}]}, {"_id": 0}
-        )
-        if not task:
-            raise HTTPException(status_code=404, detail="Task not found")
-        if task.get("createdBy") != me:
-            raise HTTPException(status_code=403, detail="Team leads can only delete tasks they created")
-    await db.tasks.delete_one({"$or": [{"id": task_id}, {"taskId": task_id}]})
-    return {"success": True}
 
 
 # ─── Manager-workspace lifecycle actions (frontend ManagerTasksPage) ──
@@ -15492,70 +15244,8 @@ async def delete_task(task_id: str, current_user: Dict[str, Any] = Depends(requi
 # since the manager workspace was added, but the backend never registered
 # them. Tasks could be created and listed, but never moved out of
 # "pending" from the manager UI — silently 404'ing.
-@fastapi_app.post("/api/tasks/{task_id}/start")
-async def start_task(
-    task_id: str,
-    data: Dict[str, Any] = Body(default={}),
-    current_user: Dict[str, Any] = Depends(require_user),
-):
-    """Mark a task as in-progress. Idempotent.
-
-    The task assignee, the creator, or any admin can start the task.
-    """
-    task = await db.tasks.find_one(
-        {"$or": [{"id": task_id}, {"taskId": task_id}]}, {"_id": 0}
-    )
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    role = (current_user.get("role") or "").lower()
-    me = current_user.get("id") or current_user.get("managerId")
-    if role not in ("admin", "master_admin", "owner") and task.get("assigneeId") != me and task.get("createdBy") != me:
-        raise HTTPException(status_code=403, detail="Only the assignee, creator, or an admin can start this task")
-
-    res = await db.tasks.update_one(
-        {"$or": [{"id": task_id}, {"taskId": task_id}]},
-        {"$set": {
-            "status": "in_progress",
-            "startedAt": datetime.now(timezone.utc).isoformat(),
-        }},
-    )
-    if res.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Task not found")
-    fresh = await db.tasks.find_one({"$or": [{"id": task_id}, {"taskId": task_id}]}, {"_id": 0})
-    return {"success": True, "task": fresh}
 
 
-@fastapi_app.post("/api/tasks/{task_id}/complete")
-async def complete_task(
-    task_id: str,
-    data: Dict[str, Any] = Body(default={}),
-    current_user: Dict[str, Any] = Depends(require_user),
-):
-    """Mark a task as completed. Idempotent. Same access rules as /start."""
-    task = await db.tasks.find_one(
-        {"$or": [{"id": task_id}, {"taskId": task_id}]}, {"_id": 0}
-    )
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    role = (current_user.get("role") or "").lower()
-    me = current_user.get("id") or current_user.get("managerId")
-    if role not in ("admin", "master_admin", "owner") and task.get("assigneeId") != me and task.get("createdBy") != me:
-        raise HTTPException(status_code=403, detail="Only the assignee, creator, or an admin can complete this task")
-
-    update = {
-        "status": "completed",
-        "completedAt": datetime.now(timezone.utc).isoformat(),
-    }
-    if isinstance(data, dict) and data.get("result"):
-        update["result"] = data["result"]
-    res = await db.tasks.update_one(
-        {"$or": [{"id": task_id}, {"taskId": task_id}]},
-        {"$set": update},
-    )
-    if res.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Task not found")
-    fresh = await db.tasks.find_one({"$or": [{"id": task_id}, {"taskId": task_id}]}, {"_id": 0})
-    return {"success": True, "task": fresh}
 
 # ═══════════════════════════════════════════════════════════════════
 # LEADS EXTENDED ENDPOINTS

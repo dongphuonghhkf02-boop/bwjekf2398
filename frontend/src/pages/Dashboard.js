@@ -50,24 +50,18 @@ const Dashboard = () => {
   // Висящие Top Deals на апрув — отдельный виджет, чтобы тимлид сразу
   // видел задачу, а не искал её во вкладке. Загружается параллельно
   // с основным дашбордом, ошибка не блокирует страницу.
-  const [topDealsPending, setTopDealsPending] = useState(0);
+  const [topDealsPending, setTopDealsPending] = useState(0); // eslint-disable-line no-unused-vars
   // ── Wave 7 · "My operational queue" — personal counters on the GLOBAL dashboard.
   //    Lives alongside the master KPIs so the admin/team-lead sees what's on
   //    THEIR plate without having to switch to the per-role Workspace page.
   //    Loads soft — any failure is silently absorbed, the block degrades to "—".
   const [myQueue, setMyQueue] = useState({
-    tasks: null,        // open tasks assigned to me
     hotLeads: null,     // hot/active leads assigned to me
-    approvals: null,    // approvals waiting on me (wishlist deals etc.)
     loaded: false,
   });
 
   useEffect(() => {
     fetchMasterDashboard();
-    // pending апрувов не зависит от period — тянем отдельно
-    axios.get(`${API_URL}/api/team-lead/wishlist-deals`, { params: { status: 'pending' } })
-      .then((r) => setTopDealsPending(Number(r?.data?.counts?.pending) || 0))
-      .catch(() => setTopDealsPending(0));
   }, [period]);
 
   // ── My operational queue — independent soft-fail load (Promise.allSettled).
@@ -77,10 +71,8 @@ const Dashboard = () => {
     (async () => {
       const me = user?.id || user?.userId || user?.staff_id || null;
       const params = me ? { assignedTo: me, limit: 50 } : { limit: 50 };
-      const [tasksRes, leadsRes, dealsRes] = await Promise.allSettled([
-        axios.get(`${API_URL}/api/tasks`, { params: { ...params, status: 'pending' } }),
+      const [leadsRes] = await Promise.allSettled([
         axios.get(`${API_URL}/api/leads`, { params: { ...params, status: 'hot' } }),
-        axios.get(`${API_URL}/api/team-lead/wishlist-deals`, { params: { status: 'pending' } }),
       ]);
       if (cancelled) return;
       const pickCount = (res) => {
@@ -95,9 +87,7 @@ const Dashboard = () => {
         return null;
       };
       setMyQueue({
-        tasks:    pickCount(tasksRes),
         hotLeads: pickCount(leadsRes),
-        approvals: pickCount(dealsRes),
         loaded:   true,
       });
     })();
@@ -106,7 +96,7 @@ const Dashboard = () => {
 
   // Convenience — total queue size (skip nulls so "no data" doesn't poison the sum)
   const myQueueTotal = useMemo(() => {
-    const vals = [myQueue.tasks, myQueue.hotLeads, myQueue.approvals].filter((v) => typeof v === 'number');
+    const vals = [myQueue.hotLeads].filter((v) => typeof v === 'number');
     return vals.reduce((a, b) => a + b, 0);
   }, [myQueue]);
 
@@ -177,9 +167,8 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* ── My operational queue — personal counters on the global dashboard ──
-          Compact strip; deliberately NOT a second workspace. Links out to the
-          per-role workspace for the full operational surface. */}
+      {/* ── My operational queue — Hot Leads only after cleanup
+          (tasks + wishlist-approvals removed). */}
       <div className="mb-5 sm:mb-6 rounded-2xl border border-[#E4E4E7] bg-white p-4 sm:p-5" data-testid="my-operational-queue">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="min-w-0">
@@ -197,36 +186,14 @@ const Dashboard = () => {
                 : t('loading_ellipsis')}
             </p>
           </div>
-          <Link
-            to="/manager/"
-            className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[#E4E4E7] bg-white text-[#18181B] hover:bg-[#FAFAFA]"
-            data-testid="my-queue-open-workspace"
-          >
-            {t('open_my_workspace')}
-            <ArrowRight size={12} />
-          </Link>
         </div>
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <QueueCounter
-            label={t('my_tasks_short')}
-            value={myQueue.tasks}
-            icon={ClipboardText}
-            to="/admin/tasks"
-            testId="my-queue-tasks"
-          />
+        <div className="grid grid-cols-1 gap-2 sm:gap-3">
           <QueueCounter
             label={t('my_hot_leads_short')}
             value={myQueue.hotLeads}
             icon={Fire}
             to="/admin/leads"
             testId="my-queue-leads"
-          />
-          <QueueCounter
-            label={t('approvals_short')}
-            value={myQueue.approvals ?? topDealsPending ?? 0}
-            icon={ShieldCheck}
-            to="/admin/wishlist-deals"
-            testId="my-queue-approvals"
           />
         </div>
       </div>
@@ -274,61 +241,7 @@ const Dashboard = () => {
         />
       </div>
 
-      {/* Top Deals approval queue — visible alert for the team lead so
-          they immediately see that there is curated-wishlist work
-          waiting. Empty/healthy state is also shown explicitly. */}
-      <Link
-        to="/team/wishlist-approvals"
-        data-testid="td-approvals-widget"
-        className={`block rounded-2xl border p-4 sm:p-5 mb-6 lg:mb-8 transition group ${
-          topDealsPending > 0
-            ? 'bg-gradient-to-r from-amber-50 to-rose-50 border-amber-200 hover:border-amber-300'
-            : 'bg-white border-[#E4E4E7] hover:border-[#A1A1AA]'
-        }`}
-      >
-        <div className="flex items-center gap-4">
-          <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center flex-shrink-0 ${
-            topDealsPending > 0 ? 'bg-amber-100' : 'bg-[#F4F4F5]'
-          }`}>
-            <Sparkle
-              size={26}
-              weight={topDealsPending > 0 ? 'fill' : 'duotone'}
-              className={topDealsPending > 0 ? 'text-amber-600' : 'text-[#71717A]'}
-            />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-semibold text-[#18181B] text-base">
-                {t('top_deals_approval_queue')}
-              </h3>
-              {topDealsPending > 0 && (
-                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-amber-500 text-white">
-                  {t('top_deals_action_required')}
-                </span>
-              )}
-            </div>
-            <div className="text-sm text-[#71717A] mt-1">
-              {topDealsPending > 0 ? (
-                <>
-                  <span className="font-semibold text-amber-700">
-                    {topDealsPending} card{topDealsPending === 1 ? '' : 's'}
-                  </span>{' '}
-                  {t('top_deals_cards_waiting')}
-                </>
-              ) : (
-                t('top_deals_no_pending')
-              )}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className={`text-3xl sm:text-4xl font-bold ${topDealsPending > 0 ? 'text-amber-700' : 'text-[#18181B]'}`}>
-              {topDealsPending}
-            </div>
-            <div className="text-[10px] uppercase tracking-wider text-[#71717A]">{t('pending_short')}</div>
-          </div>
-          <ArrowRight size={20} className="text-[#71717A] group-hover:text-[#18181B] group-hover:translate-x-1 transition hidden sm:block" />
-        </div>
-      </Link>
+      {/* Top Deals approval queue widget removed — wishlist-deals manager flow disabled. */}
 
       {/* Main Grid - Row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5 mb-4 lg:mb-5">

@@ -1,42 +1,42 @@
 [
   {
-    "content": "Phase 1: Restart backend & verify current state",
+    "content": "Audit current Layout.js, CustomerCabinet.js, Header, Security page for cleanup targets",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Audit server.py — locate inline endpoints",
+    "content": "Remove Tasks block: backend /api/tasks/* (11 endpoints, 315 lines) + frontend sidebar + Tasks.js deleted",
     "status": "completed"
   },
   {
-    "content": "Phase 3: Disable remaining routers (admin_ext_clients, admin_call_flow, wishlist_deals, payments-stripe)",
+    "content": "Remove Analytics Insights: routers admin_intent/admin_engagement/analytics_funnel disabled + InsightsPage.jsx deleted + sidebar link removed",
     "status": "completed"
   },
   {
-    "content": "Phase 4: Stop maritime/shipment workers in lifespan",
+    "content": "Disable login_audit router (backend) + LoginAuditPage.jsx deleted + sidebar link removed",
     "status": "completed"
   },
   {
-    "content": "Phase 5: Removed 130 inline endpoints from server.py (3849 lines)",
+    "content": "Remove Security page: auth_security_extras.admin_extra_router unmounted (team_lead OTP, manager daily reset, manager-relogins) + AdminSecurityPage.jsx + SecuritySettings.jsx deleted",
     "status": "completed"
   },
   {
-    "content": "Phase 6: Physical file deletion DEFERRED — too risky in 1 pass due to cross-imports (notifications.py KEPT, others left in place)",
+    "content": "Removed Security & 2FA sidebar entry (2FA still available via /admin/settings /api/me/2fa/* per-user)",
     "status": "completed"
   },
   {
-    "content": "Phase 7: Stripe payments router disabled (admin not mounted)",
+    "content": "Cleaned CustomerCabinet menu: removed cab_nav_history and cab_nav_requests (dead i18n keys) + routes removed",
     "status": "completed"
   },
   {
-    "content": "Phase 8: MongoDB collections dropped (deals, invoices, payments, shipments, shipment_events, vessel_candidates_tracking, staff)",
+    "content": "Replaced CabinetDashboard with minimal Hello/Browse catalog screen (removed contract/order/manager/timeline blocks, 331 lines)",
     "status": "completed"
   },
   {
-    "content": "Phase 9: Frontend i18n cleanup DEFERRED — dead keys harmless, no UI breakage",
+    "content": "Restart + smoke test: 22 dead endpoints → 404, 10 live → 200/401, frontend → 200",
     "status": "completed"
   },
   {
-    "content": "Phase 10: Smoke test passed (all 404 for dead routes, 200 for kept)",
+    "content": "Visual verification: cabinet sidebar now clean (Home/Favorites/Comparison/Shared/Notifications/Profile)",
     "status": "completed"
   }
 ]

@@ -12,10 +12,8 @@ import {
   SignOut,
   CaretDown,
   CaretUp,
-  ChartBar,
   UserPlus,
   Percent,
-  ListChecks,
   Sliders,
   Wrench,
   List,
@@ -25,7 +23,6 @@ import {
   Bell,
   LockKey,
   FileText,
-  Shield,
   ShieldCheck,
 } from '@phosphor-icons/react';
 
@@ -75,7 +72,6 @@ const Layout = () => {
     { path: '/admin', label: t('dashboard') || 'Dashboard', keywords: ['dashboard', 'панель'] },
     { path: '/admin/leads', label: t('leads') || 'Leads', keywords: ['leads', 'лиды'] },
     { path: '/admin/customers', label: t('customers') || 'Customers', keywords: ['customers', 'клиенты'] },
-    { path: '/admin/tasks', label: t('tasks') || 'Tasks', keywords: ['tasks', 'задачи'] },
     { path: '/admin/calculator', label: t('calculatorAdmin') || 'Calculator', keywords: ['calculator', 'калькулятор'] },
     { path: '/admin/parser', label: 'VIN Parser', keywords: ['parser', 'vin'] },
     { path: '/admin/settings', label: 'System', keywords: ['settings', 'настройки'] },
@@ -112,7 +108,9 @@ const Layout = () => {
     Array.isArray(items) && items.some((it) => isItemActive(it.path));
 
   // ── Сильно урезанное меню — только то, что осталось после чистки.
-  //    Удалено: deals, deposits, legal, finance, delivery, operations,
+  //    Удалено: tasks, insights (analytics), login-audit, security-2fa-page
+  //    (2FA настройка живёт в /admin/settings).
+  //    Ранее удалено: deals, deposits, legal, finance, delivery, operations,
   //    forecast, contracts, executive, actions, notifications-center,
   //    customer-portal, staff, team/*, manager/*, tracking, vesselfinder,
   //    payments (Stripe), services, owner-dashboard, invoice-reminders,
@@ -135,11 +133,6 @@ const Layout = () => {
       ],
     },
     {
-      id: 'tasks',
-      type: 'single',
-      item: { path: '/admin/tasks', icon: ListChecks, label: t('tasks') || 'Tasks' },
-    },
-    {
       id: 'calculator',
       type: 'single',
       item: { path: '/admin/calculator', icon: Percent, label: t('calculatorAdmin') || 'Calculator' },
@@ -148,11 +141,6 @@ const Layout = () => {
       id: 'parser',
       type: 'single',
       item: { path: '/admin/parser', icon: Database, label: 'VIN Parser' },
-    },
-    {
-      id: 'insights',
-      type: 'single',
-      item: { path: '/admin/insights', icon: ChartBar, label: 'Analytics & Insights' },
     },
     {
       id: 'moderation',
@@ -177,8 +165,6 @@ const Layout = () => {
       items: [
         { path: '/admin/settings', icon: Wrench, label: 'System' },
         { path: '/admin/settings/notifications', icon: Bell, label: 'Notifications hub' },
-        { path: '/admin/security', icon: Shield, label: 'Security & 2FA' },
-        { path: '/admin/login-audit', icon: Shield, label: 'Login Audit' },
         { path: '/admin/system-settings', icon: Globe, label: 'Domain & CORS' },
         { path: '/admin/info', icon: FileText, label: 'Info' },
       ],
