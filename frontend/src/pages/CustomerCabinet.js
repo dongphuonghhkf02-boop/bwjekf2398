@@ -6,10 +6,14 @@ import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import { useLang, getLocale, CUSTOMER_LANGUAGES } from '../i18n';
 import { tSeed } from '../utils/seedI18n';
-import ShipmentTrackingMap from '../components/shipping/ShipmentTrackingMap';
-import JourneyPanel from '../components/shipping/JourneyPanel';
-import PaymentMethodPicker from '../components/payments/PaymentMethodPicker';
-import CustomerOrders from '../components/cabinet/CustomerOrders';
+// Stubs — компоненты orders/shipping/payments удалены из системы.
+// Удалённые секции кабинета (orders, shipping, deposits, etc.) больше не
+// маршрутизируются, но в файле остался dead-code на них; заменяем импорты
+// no-op заглушками, чтобы файл компилировался.
+const ShipmentTrackingMap = () => null;
+const JourneyPanel = () => null;
+const PaymentMethodPicker = () => null;
+const CustomerOrders = () => null;
 import { useShipmentNotifications } from '../hooks/useShipmentNotifications';
 import {
   House,
@@ -51,16 +55,15 @@ import CabinetLangPicker from '../components/cabinet/CabinetLangPicker';
  */
 
 // Simplified Sidebar Navigation
+// Удалено: orders, watchlist (VIN-tracking), invoices, shipping (delivery),
+// contracts — по решению владельца проекта.
 const NAV_ITEMS = [
   { path: '', labelKey: 'cab_nav_home', icon: House },
   { path: 'favorites', labelKey: 'cab_nav_favorites', icon: Heart },
   { path: 'compare', labelKey: 'cab_nav_comparison', icon: Scales },
   { path: 'shared', labelKey: 'cab_nav_shared', icon: ShareNetwork },
-  { path: 'orders', labelKey: 'cab_nav_my_orders', icon: Car },
-  { path: 'watchlist', labelKey: 'cab_nav_vin_tracking', icon: Bell },
-  { path: 'invoices', labelKey: 'cab_nav_invoices', icon: Wallet },
-  { path: 'shipping', labelKey: 'cab_nav_delivery', icon: Truck },
-  { path: 'contracts', labelKey: 'cab_nav_contracts', icon: FileText },
+  { path: 'history', labelKey: 'cab_nav_history', icon: ShareNetwork },
+  { path: 'requests', labelKey: 'cab_nav_requests', icon: FileText },
   { path: 'notifications', labelKey: 'cab_nav_notifications', icon: Bell },
   { path: 'profile', labelKey: 'cab_nav_profile', icon: User },
 ];

@@ -3707,6 +3707,7 @@ fastapi_app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="publ
 #  (см. legal_workflow.py — автономный модуль, не трогает старый код)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] legal_workflow disabled — legal/deposits/contracts removed")
     import legal_workflow as _legal_wf
     fastapi_app.include_router(_legal_wf.router)
     logger.info("[legal_workflow] router mounted: %d routes",
@@ -3719,6 +3720,7 @@ except Exception as _e:
 #  (см. app/wave6/* — operational layer, additive over legacy 20-stage truth)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave6 disabled — deal workspace removed")
     from app.wave6.router import router as _wave6_router, on_startup as _wave6_on_startup  # noqa: E402
     fastapi_app.include_router(_wave6_router, prefix="/api")
     logger.info("[wave6] router mounted: %d routes",
@@ -3732,6 +3734,7 @@ except Exception as _e:
 #  (см. app/services/reassignment.py + app/wave7/router.py)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave7 disabled — reassignment / team management removed")
     from app.wave7.router import router as _wave7_router, on_startup as _wave7_on_startup  # noqa: E402
     fastapi_app.include_router(_wave7_router, prefix="/api")
     logger.info("[wave7] router mounted: %d routes",
@@ -3758,6 +3761,7 @@ except Exception as _e:
 #  (см. app/wave11/* — additive aggregator over deals + linked entities)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave11 (Deal360) disabled — deals removed")
     from app.wave11.router import router as _wave11_router, on_startup as _wave11_on_startup  # noqa: E402
     fastapi_app.include_router(_wave11_router, prefix="/api")
     logger.info("[wave11] router mounted: %d routes",
@@ -3771,6 +3775,7 @@ except Exception as _e:
 #  (см. app/wave12/* — read-only aggregations: overview, journal, outstanding)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave12 (Finance360) disabled")
     from app.wave12.router import router as _wave12_router  # noqa: E402
     fastapi_app.include_router(_wave12_router, prefix="/api")
     logger.info("[wave12] router mounted: %d routes",
@@ -3783,6 +3788,7 @@ except Exception as _e:
 #  See app/wave12/forecasting.py + forecast_config.py.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave12c (Forecasting360) disabled")
     from app.wave12.forecast_router import router as _wave12c_router  # noqa: E402
     fastapi_app.include_router(_wave12c_router)
     logger.info("[wave12c] router mounted: %d routes",
@@ -3797,6 +3803,7 @@ except Exception as _e:
 #   app/services/delivery_health.py).
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave13 (Delivery360) disabled — delivery removed")
     from app.wave13.router import router as _wave13_router, files_router as _wave13_files_router  # noqa: E402
     fastapi_app.include_router(_wave13_router)
     fastapi_app.include_router(_wave13_files_router)
@@ -3811,6 +3818,7 @@ except Exception as _e:
 #  Team Performance 360, SLA Monitor, Risk Center). Read-only aggregations.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave14 (Operations360) disabled")
     from app.wave14.router import router as _wave14_router  # noqa: E402
     fastapi_app.include_router(_wave14_router)
     logger.info("[wave14] router mounted: %d routes",
@@ -3825,6 +3833,7 @@ except Exception as _e:
 #   vacuum between Deal360 and Finance360).
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave15 (Contract360) disabled — contracts removed")
     from app.wave15.router import router as _wave15_router  # noqa: E402
     fastapi_app.include_router(_wave15_router)
     logger.info("[wave15] router mounted: %d routes",
@@ -3839,6 +3848,7 @@ except Exception as _e:
 #  risks / team.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave16 (Executive Center) disabled")
     from app.wave16.router import router as _wave16_router  # noqa: E402
     fastapi_app.include_router(_wave16_router)
     logger.info("[wave16] router mounted: %d routes",
@@ -3854,6 +3864,7 @@ except Exception as _e:
 #  trail. 4 tabs: inbox / my / team / analytics.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave17 (Action Center) disabled")
     from app.wave17.router import router as _wave17_router  # noqa: E402
     fastapi_app.include_router(_wave17_router)
     logger.info("[wave17] router mounted: %d routes",
@@ -3870,6 +3881,7 @@ except Exception as _e:
 #  Risk → Action → Notification → Escalation → Resolution → Analytics.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave18 (Notification Center) disabled")
     from app.wave18 import wave18_router as _wave18_router  # noqa: E402
     fastapi_app.include_router(_wave18_router)
     logger.info("[wave18] router mounted: %d routes (Notification Center + SLA Escalation)",
@@ -3884,6 +3896,7 @@ except Exception as _e:
 #  via a thin BFF projection layer.  See app/wave19/.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] wave19 (Customer Portal 2.0) disabled — portal removed")
     from app.wave19 import router as _wave19_router  # noqa: E402
     fastapi_app.include_router(_wave19_router)
     logger.info("[wave19] portal router mounted: %d routes (Customer Portal 2.0)",
@@ -3896,6 +3909,7 @@ except Exception as _e:
 #  (см. financial_breakdown.py)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] financial_breakdown disabled — Stripe/payments removed")
     import financial_breakdown as _fin_br
     fastapi_app.include_router(_fin_br.router)
     logger.info("[financial_breakdown] router mounted: %d routes",
@@ -3908,6 +3922,7 @@ except Exception as _e:
 #  (см. payments_tracking.py)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] payments_tracking disabled — Stripe removed")
     import payments_tracking as _pay_tr
     fastapi_app.include_router(_pay_tr.router)
     logger.info("[payments_tracking] router mounted: %d routes",
@@ -3920,6 +3935,7 @@ except Exception as _e:
 #  (см. cabinet_financials.py)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] cabinet_financials disabled — cabinet financials removed")
     import cabinet_financials as _cab_fin
     fastapi_app.include_router(_cab_fin.router)
     logger.info("[cabinet_financials] router mounted: %d routes",
@@ -3949,6 +3965,7 @@ except Exception as _e:
 #   extraction; runtime/event/worker infrastructure untouched.)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_kpi disabled — KPI dashboard removed")
     from app.routers import admin_kpi as _admin_kpi_mod
     fastapi_app.include_router(_admin_kpi_mod.router)
     logger.info("[admin_kpi] router mounted: %d routes",
@@ -3957,6 +3974,7 @@ except Exception as _e:
     logger.exception("[admin_kpi] failed to mount router: %s", _e)
 
 try:
+    raise ImportError("[cleanup] admin_staff_sessions disabled — staff/team removed")
     from app.routers import admin_staff_sessions as _admin_ss_mod
     fastapi_app.include_router(_admin_ss_mod.router)
     logger.info("[admin_staff_sessions] router mounted: %d routes",
@@ -4072,6 +4090,7 @@ except Exception as _e:
 #   problem, and belongs to operational-core disentangling.)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_vesselfinder disabled — sea tracking removed")
     from app.routers import admin_vesselfinder as _admin_vf_mod
     fastapi_app.include_router(_admin_vf_mod.router)
     logger.info("[admin_vesselfinder] router mounted: %d routes",
@@ -4143,6 +4162,7 @@ except Exception as _e:
 #     * admin_chrome_extension   : own asset bundle (chrome_extension/ dir)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_orders disabled — orders removed")
     from app.routers import admin_orders as _admin_orders_mod
     fastapi_app.include_router(_admin_orders_mod.router)
     logger.info("[admin_orders] router mounted: %d routes",
@@ -4220,6 +4240,7 @@ except Exception as _e:
 #      (narrow-scope mandate).
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_services disabled — service catalog removed")
     from app.routers import admin_services as _admin_services_mod
     fastapi_app.include_router(_admin_services_mod.router)
     logger.info("[admin_services] router mounted: %d routes",
@@ -4228,6 +4249,7 @@ except Exception as _e:
     logger.exception("[admin_services] failed to mount router: %s", _e)
 
 try:
+    raise ImportError("[cleanup] admin_workflow_templates disabled — workflow removed")
     from app.routers import admin_workflow_templates as _admin_wft_mod
     fastapi_app.include_router(_admin_wft_mod.router)
     logger.info("[admin_workflow_templates] router mounted: %d routes",
@@ -4342,6 +4364,8 @@ except Exception as _e:
     logger.exception("[admin_overview] failed to mount router: %s", _e)
 
 try:
+try:
+    raise ImportError("[cleanup] admin_predictive_leads disabled")
     from app.routers import admin_predictive_leads as _admin_pl_mod
     fastapi_app.include_router(_admin_pl_mod.router)
     logger.info("[admin_predictive_leads] router mounted: %d routes",
@@ -4374,6 +4398,7 @@ except Exception as _e:
 #  after Batch 12 it must lazy-import it from app/routers/admin_resolver.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_shipments disabled — shipping/delivery removed")
     from app.routers import admin_shipments as _admin_shipments_mod
     fastapi_app.include_router(_admin_shipments_mod.router)
     logger.info("[admin_shipments] router mounted: %d routes",
@@ -4382,6 +4407,7 @@ except Exception as _e:
     logger.exception("[admin_shipments] failed to mount router: %s", _e)
 
 try:
+    raise ImportError("[cleanup] admin_resolver disabled — shipment resolver removed")
     from app.routers import admin_resolver as _admin_resolver_mod
     fastapi_app.include_router(_admin_resolver_mod.router)
     logger.info("[admin_resolver] router mounted: %d routes",
@@ -4401,6 +4427,7 @@ except Exception as _e:
 #  3.2 boundary).  Legacy @fastapi_app.* decorators removed in same batch.
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_identity disabled — shipment identity tracking removed")
     from app.routers import admin_identity as _admin_identity_mod
     fastapi_app.include_router(_admin_identity_mod.router)
     fastapi_app.include_router(_admin_identity_mod.alias_router)

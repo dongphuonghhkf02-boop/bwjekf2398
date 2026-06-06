@@ -44,7 +44,8 @@ import {
   Eye,
 } from '@phosphor-icons/react';
 import HealthChip from '../components/health/HealthChip';
-import Overview360 from '../components/overview360/Overview360';
+// Overview360 удалён вместе с деал-блоками; заглушка для совместимости.
+const Overview360 = () => null;
 import CallsTab from '../components/calls/CallsTab';
 
 const Customer360 = () => {

@@ -444,14 +444,11 @@ export const CustomerLoginPage = () => {
     setShowPasswordConfirm(false);
   };
 
-  // Redirect if already logged in (staff or customer — whichever is active)
+  // Redirect if already logged in (staff goes to /admin, customer to cabinet)
   useEffect(() => {
     const staffUser = staffAuth?.user;
     if (staffUser?.id) {
-      const role = (staffUser.role || '').toLowerCase();
-      if (role === 'manager') navigate('/manager', { replace: true });
-      else if (role === 'team_lead') navigate('/team/dashboard', { replace: true });
-      else if (role === 'admin' || role === 'master_admin') navigate('/admin', { replace: true });
+      navigate('/admin', { replace: true });
       return;
     }
     if (customer?.customerId) {
@@ -556,12 +553,9 @@ export const CustomerLoginPage = () => {
   };
 
   // Centralised post-login routing for staff users.
-  const routeStaffUser = useCallback((staffUser) => {
-    const role = (staffUser?.role || '').toLowerCase();
-    if (role === 'manager') navigate('/manager', { replace: true });
-    else if (role === 'team_lead') navigate('/team/dashboard', { replace: true });
-    else if (role === 'admin' || role === 'master_admin') navigate('/admin', { replace: true });
-    else navigate('/admin', { replace: true });
+  const routeStaffUser = useCallback((_staffUser) => {
+    // Только админ — менеджер и тимлид удалены из системы.
+    navigate('/admin', { replace: true });
   }, [navigate]);
 
   // Step-2 verify (TOTP or email-OTP).
