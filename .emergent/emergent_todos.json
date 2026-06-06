@@ -1,0 +1,22 @@
+[
+  {
+    "content": "1. Удалить ставку manager и team_lead из seeder; почистить БД",
+    "status": "completed"
+  },
+  {
+    "content": "2. Бэкенд: отключить/удалить логику морской доставки (TRACKING_ENABLED=false)",
+    "status": "completed"
+  },
+  {
+    "content": "3. Кабинет клиента: переписал ShippingTimeline (Европа→РФ/РБ), убрал Carfax-вкладку, убрал vessel/container чипы",
+    "status": "completed"
+  },
+  {
+    "content": "4. FAQ Q5: переписал под статус-упдейты от менеджера без GPS-трекинга",
+    "status": "completed"
+  },
+  {
+    "content": "5. Визуальная проверка: фронтенд компилится, кабинет без Carfax, FAQ обновлён",
+    "status": "in_progress"
+  }
+]
