@@ -2254,27 +2254,24 @@ async def _main_startup():
         logger.info("[notif] NotificationService initialised (%s email provider)",
                     _notif_mod.service.email.provider)
         # ── Phase 3.4 / C-3 — payment_reminder_loop migrated to worker_registry ──
-        # Billing SLA worker: pending-invoice reminders → email + Socket.IO emit
-        # via NotificationService bus.  critical=True because failure silently
-        # stops reminder dispatch (revenue-impact).  Restart storm capped at 3
-        # with 60s backoff.  48h cooldown on `invoices.lastReminderAt` provides
-        # idempotency against transient duplicate runs.
-        try:
-            from app.core.worker_registry import worker_registry
-            worker_registry.register(
-                "payment_reminder",
-                _payment_reminder_loop,
-                restart_policy="on_failure",
-                critical=True,                  # billing SLA
-                restart_backoff_sec=60.0,
-                max_restarts=3,
-            )
-            logger.info("[notif] payment_reminder worker registered (worker_registry)")
-        except Exception as _e:
-            # Defensive fallback to legacy path — preserves existing behaviour
-            # exactly if registry import fails for any reason.
-            logger.exception("[notif] payment_reminder worker_registry register failed, falling back to legacy: %s", _e)
-            asyncio.create_task(_payment_reminder_loop())
+        # [cleanup] DISABLED — invoices/payments removed
+        if False:
+            try:
+                from app.core.worker_registry import worker_registry
+                worker_registry.register(
+                    "payment_reminder",
+                    _payment_reminder_loop,
+                    restart_policy="on_failure",
+                    critical=True,                  # billing SLA
+                    restart_backoff_sec=60.0,
+                    max_restarts=3,
+                )
+                logger.info("[notif] payment_reminder worker registered (worker_registry)")
+            except Exception as _e:
+                # Defensive fallback to legacy path — preserves existing behaviour
+                # exactly if registry import fails for any reason.
+                logger.exception("[notif] payment_reminder worker_registry register failed, falling back to legacy: %s", _e)
+                asyncio.create_task(_payment_reminder_loop())
     except Exception:
         logger.exception("[notif] failed to initialise NotificationService")
 
@@ -2747,26 +2744,25 @@ async def _main_startup():
         print("[STARTUP] ✓ Ringostat CRON registered (worker_registry)")
 
     # ── Phase 3.4 / C-7 — Shipping Tracking Worker migrated to worker_registry ──
-    # HOT-PATH hot-path worker: shipment vessel position polling every 120s
-    # (env TRACKING_WORKER_INTERVAL_SEC). critical=True because failure stops
-    # vessel tracking ticks → ETA + Socket.IO position emits stall.
-    try:
-        from app.core.worker_registry import worker_registry
-        worker_registry.register(
-            "tracking_worker",
-            tracking_worker_loop,
-            restart_policy="on_failure",
-            critical=True,
-            restart_backoff_sec=60.0,
-            max_restarts=3,
-        )
-        print("[STARTUP] ✓ Shipping Tracking Worker started")
-        logger.info("✓ Shipping tracking worker started (30min interval)")
-    except Exception as _e:
-        logger.exception("[STARTUP] tracking worker_registry register failed, falling back to legacy: %s", _e)
-        asyncio.create_task(tracking_worker_loop())
-        print("[STARTUP] ✓ Shipping Tracking Worker started")
-        logger.info("✓ Shipping tracking worker started (30min interval)")
+    # [cleanup] DISABLED — maritime / vessel tracking removed
+    if False:
+        try:
+            from app.core.worker_registry import worker_registry
+            worker_registry.register(
+                "tracking_worker",
+                tracking_worker_loop,
+                restart_policy="on_failure",
+                critical=True,
+                restart_backoff_sec=60.0,
+                max_restarts=3,
+            )
+            print("[STARTUP] ✓ Shipping Tracking Worker started")
+            logger.info("✓ Shipping tracking worker started (30min interval)")
+        except Exception as _e:
+            logger.exception("[STARTUP] tracking worker_registry register failed, falling back to legacy: %s", _e)
+            asyncio.create_task(tracking_worker_loop())
+            print("[STARTUP] ✓ Shipping Tracking Worker started")
+            logger.info("✓ Shipping tracking worker started (30min interval)")
 
     # Load tracking provider keys via TrackingConfigService
     # (Phase 3.1 / Commit 26 — service is now the canonical owner;
@@ -2998,50 +2994,48 @@ async def _main_startup():
     # shipment_identity_links + resolver_exceptions.  Cadence preserved
     # (RESOLVER_INTERVAL_SEC=300s).  critical=True because failure stops
     # auto-identity backfill → operators see stale exception queue.
-    try:
-        from app.core.worker_registry import worker_registry
-        worker_registry.register(
-            "resolver_worker",
-            resolver_worker_loop,
-            restart_policy="on_failure",
-            critical=True,
-            restart_backoff_sec=60.0,
-            max_restarts=3,
-        )
-        logger.info("[STARTUP] ✓ Identity resolver worker started")
-    except Exception as e:
-        logger.exception("[STARTUP] resolver worker_registry register failed, falling back to legacy: %s", e)
+    # [cleanup] DISABLED — shipment identity resolver removed
+    if False:
         try:
-            asyncio.create_task(resolver_worker_loop())
+            from app.core.worker_registry import worker_registry
+            worker_registry.register(
+                "resolver_worker",
+                resolver_worker_loop,
+                restart_policy="on_failure",
+                critical=True,
+                restart_backoff_sec=60.0,
+                max_restarts=3,
+            )
             logger.info("[STARTUP] ✓ Identity resolver worker started")
-        except Exception as e2:
-            logger.warning(f"[STARTUP] resolver worker init failed: {e2}")
+        except Exception as e:
+            logger.exception("[STARTUP] resolver worker_registry register failed, falling back to legacy: %s", e)
+            try:
+                asyncio.create_task(resolver_worker_loop())
+                logger.info("[STARTUP] ✓ Identity resolver worker started")
+            except Exception as e2:
+                logger.warning(f"[STARTUP] resolver worker init failed: {e2}")
 
     # ── Phase D worker: auto transfer detection sweeper ──
-    # Phase 3.4 / C-6 — migrated to worker_registry supervision.
-    # HOT-PATH worker: scans shipments with candidateVessel, routes through
-    # identity_runtime.process_transfer() (Phase 3.2 boundary).  May close
-    # current stage + push new vessel stage to shipment_events.  Cadence
-    # preserved (TRANSFER_DETECT_INTERVAL_SEC=120s).  critical=True because
-    # failure stops auto vessel transitions → manual exception queue grows.
-    try:
-        from app.core.worker_registry import worker_registry
-        worker_registry.register(
-            "transfer_detector",
-            transfer_detector_loop,
-            restart_policy="on_failure",
-            critical=True,
-            restart_backoff_sec=60.0,
-            max_restarts=3,
-        )
-        logger.info("[STARTUP] ✓ Transfer detector worker started")
-    except Exception as e:
-        logger.exception("[STARTUP] transfer_detector worker_registry register failed, falling back to legacy: %s", e)
+    # [cleanup] DISABLED — vessel transfer detection removed
+    if False:
         try:
-            asyncio.create_task(transfer_detector_loop())
+            from app.core.worker_registry import worker_registry
+            worker_registry.register(
+                "transfer_detector",
+                transfer_detector_loop,
+                restart_policy="on_failure",
+                critical=True,
+                restart_backoff_sec=60.0,
+                max_restarts=3,
+            )
             logger.info("[STARTUP] ✓ Transfer detector worker started")
-        except Exception as e2:
-            logger.warning(f"[STARTUP] transfer detector init failed: {e2}")
+        except Exception as e:
+            logger.exception("[STARTUP] transfer_detector worker_registry register failed, falling back to legacy: %s", e)
+            try:
+                asyncio.create_task(transfer_detector_loop())
+                logger.info("[STARTUP] ✓ Transfer detector worker started")
+            except Exception as e2:
+                logger.warning(f"[STARTUP] transfer detector init failed: {e2}")
 
     # ── Ops Guardian: alerts + auto-healing ──────────────────────────
     # Wired to live `control_overview()` so the guardian sees the exact
@@ -4105,6 +4099,7 @@ except Exception as _e:
 #   by construction.  Same zero-bridge discipline as Batch 1 / Batch 3.)
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_call_flow disabled — manager call routing removed")
     from app.routers import admin_call_flow as _admin_cf_mod
     fastapi_app.include_router(_admin_cf_mod.router)
     logger.info("[admin_call_flow] router mounted: %d routes",
@@ -4299,6 +4294,7 @@ except Exception as _e:
 # require_manager_or_admin, so managers/team_leads still have read access.
 
 try:
+    raise ImportError("[cleanup] wishlist_deals manager/team_lead disabled — only public path kept")
     from app.routers import wishlist_deals as _wishlist_deals_mod
     fastapi_app.include_router(_wishlist_deals_mod.public_router)
     fastapi_app.include_router(_wishlist_deals_mod.manager_router)
@@ -4445,6 +4441,7 @@ except Exception as _e:
 #  1 read require_admin.  Lazy-bridge pattern (_db, _audit).
 # ─────────────────────────────────────────────────────────────────────────
 try:
+    raise ImportError("[cleanup] admin_ext_clients disabled — per-manager HMAC removed")
     from app.routers import admin_ext_clients as _admin_ext_clients_mod
     fastapi_app.include_router(_admin_ext_clients_mod.router)
     logger.info("[admin_ext_clients] router mounted: %d routes",
@@ -6190,40 +6187,6 @@ async def list_customers(limit: int = 50, skip: int = 0):
     total = await db.customers.count_documents({})
     return {"success": True, "data": items, "items": items, "total": total}
 
-@fastapi_app.get("/api/deals")
-async def list_deals(limit: int = 50, skip: int = 0):
-    # Bug-fix Wave contract:
-    #   GET /api/deals MUST always return `id` for every item so the
-    #   frontend pipeline picker can select freshly-created deals.
-    # Strategy:
-    #   1. read with `_id` included
-    #   2. if a doc has no `id` (legacy data), opportunistically
-    #      persist `id = str(_id)` so future reads & queries match
-    #   3. always emit BOTH `id` and `_id` (string-coerced) in the response
-    cursor = db.deals.find({}).sort('created_at', -1).skip(skip).limit(limit)
-    raw = await cursor.to_list(length=limit)
-    items: List[Dict[str, Any]] = []
-    needs_backfill: List[Any] = []
-    for d in raw:
-        _id = d.pop("_id", None)
-        if _id is not None:
-            d["_id"] = str(_id)
-            if not d.get("id"):
-                d["id"] = str(_id)
-                needs_backfill.append(_id)
-        items.append(d)
-    # Opportunistic backfill (best-effort, never blocks the response).
-    if needs_backfill:
-        try:
-            await db.deals.update_many(
-                {"_id": {"$in": needs_backfill},
-                 "$or": [{"id": {"$exists": False}}, {"id": None}, {"id": ""}]},
-                [{"$set": {"id": {"$toString": "$_id"}}}],
-            )
-        except Exception as _e:
-            logger.warning(f"[/api/deals] inline id-backfill skipped: {_e}")
-    total = await db.deals.count_documents({})
-    return {"success": True, "data": items, "items": items, "total": total}
 
 @fastapi_app.get("/api/tasks/eligible-assignees")
 async def list_eligible_task_assignees(current_user: Dict[str, Any] = Depends(require_user)):
@@ -6349,129 +6312,15 @@ async def update_task(
         raise HTTPException(status_code=404, detail="Task not found")
     return {"success": True, "matched": res.matched_count, "modified": res.modified_count}
 
-@fastapi_app.get("/api/invoices")
-async def list_invoices(managerId: Optional[str] = None, status: Optional[str] = None, limit: int = 50):
-    query = {}
-    if managerId:
-        query['managerId'] = managerId
-    if status:
-        query['status'] = status
-    
-    cursor = db.invoices.find(query, {'_id': 0}).limit(limit)
-    items = await cursor.to_list(length=limit)
-    return {"success": True, "data": items, "items": items}
-
-@fastapi_app.get("/api/shipments")
-async def list_shipments(
-    managerId: Optional[str] = None,
-    limit: int = 50,
-    current_user: Dict[str, Any] = Depends(require_manager_or_admin),
-):
-    """List shipments. Admin sees all; manager sees only own (managerId filter enforced)."""
-    try:
-        query: Dict[str, Any] = {}
-        # Admins can use managerId query filter freely; managers are locked to own.
-        if is_admin(current_user):
-            if managerId:
-                query['managerId'] = managerId
-        else:
-            query['managerId'] = current_user.get("id")
-
-        shipments = await db.shipments.find(query).sort('created_at', -1).limit(limit).to_list(limit)
-
-        logger.info(f"[SHIPMENTS] Found {len(shipments)} shipments for user={current_user.get('email')}")
-
-        return {
-            "success": True,
-            "data": [serialize_doc(s) for s in shipments],
-            "total": len(shipments)
-        }
-    except Exception as e:
-        logger.error(f"[SHIPMENTS] Error: {e}")
-        return {"success": False, "error": str(e), "data": [], "total": 0}
 
 
-@fastapi_app.post("/api/shipments/{shipment_id}/vessel/legacy-attach", include_in_schema=False, dependencies=[Depends(require_manager_or_admin)])
-async def attach_vessel_to_shipment(shipment_id: str, payload: Dict[str, Any] = Body(...)):
-    """
-    LEGACY endpoint — kept for old clients that POST {imo} to bind a vessel.
-    New code MUST use the VIN-centric `/api/shipments/{id}/vessel` handler
-    (in the VesselFinder section below), which preserves vessel history via
-    stages[] when the ship changes.
-
-    URL path was moved to `/vessel/legacy-attach` so it no longer collides
-    with the new handler. If any old frontend still hits `/vessel` with an
-    {imo} payload, the new handler will accept it too (imo is optional there).
-    """
-    imo = str(payload.get('imo', '')).strip()
-    if not imo:
-        raise HTTPException(status_code=400, detail="imo is required")
-
-    vessel = {
-        'imo': imo,
-        'name': payload.get('name'),
-        'mmsi': payload.get('mmsi'),
-        'callsign': payload.get('callsign'),
-        'attachedAt': datetime.now(timezone.utc),
-    }
-
-    result = await db.shipments.update_one(
-        {'id': shipment_id},
-        {'$set': {'vessel': vessel, 'trackingActive': True}},
-    )
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-
-    # Try immediate fetch
-    position = await fetch_vessel_position(imo)
-
-    return {
-        'success': True,
-        'shipmentId': shipment_id,
-        'vessel': serialize_doc(vessel),
-        'position': serialize_doc(position) if position else None,
-        'hasRealData': position is not None,
-    }
 
 
-@fastapi_app.get("/api/vessels/{imo}/position", dependencies=[Depends(require_manager_or_admin)])
-async def get_vessel_position(imo: str):
-    """Fetch current position of vessel by IMO (cached or live)."""
-    pos = await fetch_vessel_position(imo)
-    if not pos:
-        _tc = _tracking_snapshot()
-        return {
-            'success': False,
-            'imo': imo,
-            'message': 'Vessel position unavailable (no API key or unknown IMO)',
-            'apiKeyConfigured': bool(_tc.vesselfinder_api_key or _tc.vesselfinder_fleet_key or _tc.shipsgo_fleet_key or _tc.shipsgo_api_key),
-        }
-    return {'success': True, 'imo': imo, 'position': serialize_doc(pos)}
 
 
-@fastapi_app.get("/api/shipments/{shipment_id}/live", dependencies=[Depends(require_manager_or_admin)])
-async def get_shipment_live(shipment_id: str):
-    """Return latest tracking state for a shipment."""
-    sh = await db.shipments.find_one({'id': shipment_id})
-    if not sh:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    lt = sh.get('lastTrackingUpdate')
-    return {
-        'success': True,
-        'shipmentId': shipment_id,
-        'currentPosition': serialize_doc(sh.get('currentPosition')) if isinstance(sh.get('currentPosition'), dict) else None,
-        'progress': sh.get('progress', 0),
-        'liveEta': sh.get('liveEta'),
-        'trackingSource': sh.get('trackingSource', 'unknown'),
-        'vessel': serialize_doc(sh.get('vessel')) if isinstance(sh.get('vessel'), dict) else None,
-        'lastTrackingUpdate': lt.isoformat() if isinstance(lt, datetime) else None,
-    }
 
 
-@fastapi_app.post("/api/shipments/{shipment_id}/tick_legacy_removed_keep_url_hint", dependencies=[Depends(require_manager_or_admin)])
-async def _legacy_tick_removed():
-    """Intentionally unreachable: legacy /tick registration removed (see /api/shipments/{id}/tick canonical handler below)."""
-    raise HTTPException(status_code=410, detail="legacy handler removed")
+
 
 
 @fastapi_app.get("/api/settings")
@@ -6581,34 +6430,9 @@ async def alerts_list():
     return {"alerts": [], "unreadCount": 0}
 
 # Owner Dashboard
-@fastapi_app.get("/api/owner-dashboard")
-async def owner_dashboard():
-    return {
-        "risk": {
-            "suspiciousSessions": 0,
-            "criticalInvoices": 0,
-            "riskyShipments": 0,
-            "integrationsDown": 0,
-        },
-        "people": {
-            "underperformers": []
-        }
-    }
 
 # Risk
-@fastapi_app.post("/api/risk/daily-check")
-async def risk_daily_check():
-    return {"success": True}
 
-@fastapi_app.get("/api/risk/manager/{manager_id}", dependencies=[Depends(require_manager_or_admin)])
-async def risk_manager(manager_id: str):
-    return {
-        "riskLevel": "low",
-        "riskScore": 10,
-        "entityType": "manager",
-        "factors": [],
-        "recommendations": []
-    }
 
 # Intent Dashboard
 # admin intent cluster (4 endpoints) moved to app/routers/admin_intent.py
@@ -6687,23 +6511,6 @@ async def debug_full_check():
         "events_count": events_count,
         "sample_shipment_id": sample.get('id') if sample else None,
         "all_collections": await db.list_collection_names()
-    }
-
-
-@fastapi_app.get("/api/debug/shipments-count", dependencies=[Depends(require_admin)])
-async def debug_shipments_count():
-    """Check shipments in database"""
-    count = await db.shipments.count_documents({})
-    events_count = await db.shipment_events.count_documents({})
-    
-    sample = None
-    if count > 0:
-        sample = await db.shipments.find_one()
-    
-    return {
-        "shipments": count,
-        "events": events_count,
-        "sample_id": sample.get('id') if sample else None
     }
 
 
@@ -7149,52 +6956,6 @@ async def ringostat_webhook(request: Request):
         logger.error(traceback.format_exc())
         return {"success": False, "error": str(e)}
 
-@fastapi_app.get("/api/manager/calls/my", dependencies=[Depends(require_manager_or_admin)])
-async def get_my_calls(
-    manager_id: str = None,
-    limit: int = 50,
-    status: Optional[str] = None
-):
-    """Get manager's calls history"""
-    try:
-        query = {}
-        
-        if manager_id:
-            query['manager_id'] = manager_id
-        
-        if status:
-            query['status'] = status
-        
-        calls = await db.ringostat_calls.find(query).sort('started_at', -1).limit(limit).to_list(limit)
-        
-        # Enrich with lead/deal info
-        for call in calls:
-            if call.get('lead_id'):
-                lead = await db.leads.find_one({'_id': call['lead_id']})
-                if lead:
-                    call['lead'] = {
-                        'id': str(lead['_id']),
-                        'name': lead.get('name'),
-                        'phone': lead.get('phone')
-                    }
-            
-            if call.get('deal_id'):
-                deal = await db.deals.find_one({'_id': call['deal_id']})
-                if deal:
-                    call['deal'] = {
-                        'id': str(deal['_id']),
-                        'title': deal.get('title'),
-                        'stage': deal.get('stage')
-                    }
-        
-        return {
-            "success": True,
-            "calls": [serialize_doc(c) for c in calls],
-            "total": len(calls)
-        }
-    except Exception as e:
-        logger.error(f"Get my calls error: {e}")
-        return {"success": False, "error": str(e)}
 
 
 # ==================== RINGOSTAT: FETCH RECORDING URL ====================
@@ -8987,20 +8748,6 @@ async def ringostat_initiate_callback(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@fastapi_app.get("/api/manager/calls/missed", dependencies=[Depends(require_manager_or_admin)])
-async def get_missed_calls(manager_id: str = None):
-    """Get missed calls that need callback"""
-    try:
-        query = {'status': 'MISSED'}
-        if manager_id:
-            query['manager_id'] = manager_id
-        
-        calls = await db.ringostat_calls.find(query).sort('created_at', -1).limit(20).to_list(20)
-        
-        return {"success": True, "calls": calls}
-    except Exception as e:
-        logger.error(f"Get missed calls error: {e}")
-        return {"success": False, "error": str(e)}
 
 @fastapi_app.post("/api/calls/{call_id}/outcome")
 async def save_call_outcome(call_id: str, data: Dict[str, Any] = Body(...)):
@@ -13586,160 +13333,21 @@ async def get_history_report(report_id: str):
     return {"success": True, "data": report}
 
 # Shipping tracking
-@fastapi_app.get("/api/shipping/me")
-async def my_shipping(customerId: Optional[str] = None, limit: int = 50):
-    """Get shipments for the current customer (cabinet view)"""
-    try:
-        query = {}
-        if customerId:
-            query['customerId'] = customerId
-        shipments = await db.shipments.find(query).sort('created_at', -1).limit(limit).to_list(limit)
-        return {"success": True, "data": [serialize_doc(s) for s in shipments]}
-    except Exception as e:
-        logger.error(f"[SHIPPING_ME] Error: {e}")
-        return {"success": False, "data": [], "error": str(e)}
 
 # ═══════════════════════════════════════════════════════════════════
 # STAFF MANAGEMENT ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.get("/api/staff", dependencies=[Depends(require_admin)])
-async def list_staff(role: Optional[str] = None, limit: int = 50):
-    """List staff members"""
-    query = {}
-    if role:
-        query["role"] = role
-    cursor = db.staff.find(query, {'_id': 0, 'password': 0}).limit(limit)
-    items = await cursor.to_list(length=limit)
-    return {"success": True, "items": items}
 
-@fastapi_app.get("/api/staff/stats", dependencies=[Depends(require_admin)])
-async def staff_stats():
-    """Staff statistics"""
-    total = await db.staff.count_documents({})
-    active = await db.staff.count_documents({"active": True})
-    return {
-        "success": True,
-        "stats": {
-            "total": total,
-            "active": active,
-            "inactive": total - active,
-            "online": 0
-        }
-    }
 
-@fastapi_app.get("/api/staff/performance", dependencies=[Depends(require_admin)])
-async def staff_performance(period: str = "week"):
-    """Staff performance metrics"""
-    cursor = db.staff.find({}, {'_id': 0, 'password': 0}).limit(20)
-    staff = await cursor.to_list(length=20)
-    
-    performance = []
-    for s in staff:
-        performance.append({
-            "id": s.get("id"),
-            "name": s.get("name"),
-            "role": s.get("role"),
-            "leads": 0,
-            "conversions": 0,
-            "calls": 0,
-            "avgResponseTime": 0
-        })
-    
-    return {"success": True, "data": performance}
 
-@fastapi_app.get("/api/staff/inactive", dependencies=[Depends(require_admin)])
-async def staff_inactive(hours: int = 2):
-    """Get inactive staff"""
-    return {"success": True, "data": []}
 
-@fastapi_app.post("/api/staff", dependencies=[Depends(require_admin)])
-async def create_staff(data: Dict[str, Any] = Body(...)):
-    """Create staff member.
 
-    Wave 7 — accepts optional ``teamId`` (free-form short code, e.g. ``sofia``,
-    ``korea``, ``shipping``). Used by the reassignment ACL to limit
-    ``team_lead`` reassignments to within their own team.
-    """
-    raw_team = (data.get("teamId") or "").strip() or None
-    staff = {
-        "id": f"staff-{datetime.now(timezone.utc).timestamp()}",
-        "name": data.get("name"),
-        "email": data.get("email"),
-        "phone": data.get("phone"),
-        "role": data.get("role", "manager"),
-        "teamId": raw_team,
-        "active": True,
-        "password": _legacy_sha256(data.get("password", "123456")),
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    await db.staff.insert_one(staff)
-    return {"success": True, "id": staff["id"]}
 
-@fastapi_app.put("/api/staff/{staff_id}", dependencies=[Depends(require_admin)])
-async def update_staff(staff_id: str, data: Dict[str, Any] = Body(...)):
-    """Update staff member.
 
-    Wave 7 — normalises ``teamId``: empty string → ``None`` (so the DB
-    stays clean and the reassignment ACL "no-team cohort" works
-    consistently).
-    """
-    update_data = {k: v for k, v in data.items() if k != "password"}
-    if "teamId" in update_data:
-        v = update_data["teamId"]
-        update_data["teamId"] = (v or "").strip() or None if isinstance(v, str) else (v or None)
-    if data.get("password"):
-        update_data["password"] = _legacy_sha256(data["password"])
 
-    await db.staff.update_one({"id": staff_id}, {"$set": update_data})
-    return {"success": True}
 
-@fastapi_app.get("/api/staff/teams", dependencies=[Depends(require_admin)])
-async def list_staff_teams():
-    """Wave 7 — list distinct, non-empty ``teamId`` values from staff.
 
-    Used by the Staff UI to power a free-form team picker with
-    autocomplete from existing teams. Returns a sorted, deduplicated list
-    of strings.
-    """
-    raw = await db.staff.distinct("teamId")
-    teams = sorted({(t or "").strip() for t in raw if (t or "").strip()})
-    return {"success": True, "data": teams}
-
-@fastapi_app.put("/api/staff/{staff_id}/toggle-active", dependencies=[Depends(require_admin)])
-async def toggle_staff_active(staff_id: str):
-    """Toggle staff active status"""
-    staff = await db.staff.find_one({"id": staff_id})
-    if staff:
-        await db.staff.update_one(
-            {"id": staff_id},
-            {"$set": {"active": not staff.get("active", True)}}
-        )
-    return {"success": True}
-
-@fastapi_app.post("/api/staff/{staff_id}/reset-password", dependencies=[Depends(require_admin)])
-async def reset_staff_password(staff_id: str, data: Dict[str, Any] = Body(...)):
-    """Reset staff password"""
-    new_password = data.get("newPassword", "123456")
-    await db.staff.update_one(
-        {"id": staff_id},
-        {"$set": {"password": _legacy_sha256(new_password)}}
-    )
-    return {"success": True}
-
-@fastapi_app.get("/api/staff/{staff_id}", dependencies=[Depends(require_admin)])
-async def get_staff_member(staff_id: str):
-    """Get staff member by ID"""
-    member = await db.staff.find_one({"id": staff_id}, {'_id': 0, 'password': 0})
-    if not member:
-        raise HTTPException(status_code=404, detail="Staff member not found")
-    return {"success": True, "data": member}
-
-@fastapi_app.delete("/api/staff/{staff_id}", dependencies=[Depends(require_admin)])
-async def delete_staff_member(staff_id: str):
-    """Delete staff member"""
-    await db.staff.delete_one({"id": staff_id})
-    return {"success": True}
 
 # ═══════════════════════════════════════════════════════════════════
 # USERS ENDPOINTS
@@ -13783,221 +13391,26 @@ async def get_current_user_endpoint(current_user: Dict[str, Any] = Depends(requi
 # TEAM LEAD ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.get("/api/team/dashboard")
-async def team_dashboard():
-    """Team dashboard"""
-    return {
-        "success": True,
-        "kpi": {
-            "totalLeads": await db.leads.count_documents({}),
-            "newLeads": await db.leads.count_documents({"status": "new"}),
-            "conversions": await db.deals.count_documents({"status": "won"}),
-            "avgResponseTime": 5
-        },
-        "alerts": [],
-        "overdue": []
-    }
 
-@fastapi_app.get("/api/team/managers")
-async def team_managers():
-    """Get team managers"""
-    cursor = db.staff.find({"role": {"$in": ["manager", "team_lead"]}}, {'_id': 0, 'password': 0})
-    items = await cursor.to_list(length=50)
-    
-    # Add stats to each manager
-    for m in items:
-        m["stats"] = {
-            "leads": await db.leads.count_documents({"managerId": m.get("id")}),
-            "deals": await db.deals.count_documents({"managerId": m.get("id")}),
-            "tasks": await db.tasks.count_documents({"assigneeId": m.get("id")})
-        }
-    
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/managers/{manager_id}")
-async def team_manager_detail(manager_id: str):
-    """Get manager details"""
-    manager = await db.staff.find_one({"id": manager_id}, {'_id': 0, 'password': 0})
-    if not manager:
-        raise HTTPException(status_code=404, detail="Manager not found")
-    
-    manager["stats"] = {
-        "leads": await db.leads.count_documents({"managerId": manager_id}),
-        "deals": await db.deals.count_documents({"managerId": manager_id}),
-        "tasks": await db.tasks.count_documents({"assigneeId": manager_id})
-    }
-    
-    return {"success": True, "data": manager}
 
-@fastapi_app.get("/api/team/alerts")
-async def team_alerts():
-    """Team alerts"""
-    cursor = db.alerts.find({}, {'_id': 0}).sort('created_at', -1).limit(20)
-    items = await cursor.to_list(length=20)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/payments/overdue")
-async def team_payments_overdue():
-    """Overdue payments"""
-    cursor = db.invoices.find({"status": "overdue"}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/shipping/stalled")
-async def team_shipping_stalled():
-    """Stalled shipments"""
-    cursor = db.shipments.find({"status": "stalled"}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/performance")
-async def team_performance():
-    """Team performance metrics"""
-    cursor = db.staff.find({"role": "manager"}, {'_id': 0, 'password': 0})
-    managers = await cursor.to_list(length=20)
-    
-    performance = []
-    for m in managers:
-        performance.append({
-            "managerId": m.get("id"),
-            "name": m.get("name"),
-            "leads": await db.leads.count_documents({"managerId": m.get("id")}),
-            "conversions": await db.deals.count_documents({"managerId": m.get("id"), "status": "won"}),
-            "avgResponseTime": 5,
-            "score": 85
-        })
-    
-    return {"success": True, "data": performance}
 
-@fastapi_app.get("/api/team/reassignments")
-async def team_reassignments():
-    """Pending reassignments"""
-    cursor = db.reassignments.find({"status": "pending"}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
 
-@fastapi_app.post("/api/team/reassignments/{reassignment_id}/accept")
-async def accept_reassignment(reassignment_id: str, data: Dict[str, Any] = Body(...)):
-    """Accept reassignment"""
-    await db.reassignments.update_one(
-        {"id": reassignment_id},
-        {"$set": {"status": "accepted", "newManagerId": data.get("newManagerId")}}
-    )
-    return {"success": True}
 
-@fastapi_app.post("/api/team/reassignments/{reassignment_id}/snooze")
-async def snooze_reassignment(reassignment_id: str, data: Dict[str, Any] = Body(...)):
-    """Snooze reassignment"""
-    return {"success": True}
 
-@fastapi_app.post("/api/team/reassignments/{reassignment_id}/queue")
-async def queue_reassignment(reassignment_id: str):
-    """Queue reassignment"""
-    return {"success": True}
 
-@fastapi_app.get("/api/team/leads")
-async def team_leads():
-    """Team leads"""
-    cursor = db.leads.find({}, {'_id': 0}).sort('created_at', -1).limit(100)
-    items = await cursor.to_list(length=100)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/leads/hot")
-async def team_leads_hot():
-    """Hot leads"""
-    cursor = db.leads.find({"score": {"$gte": 80}}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/leads/stale")
-async def team_leads_stale():
-    """Stale leads"""
-    return {"success": True, "data": []}
 
-@fastapi_app.post("/api/team/leads/{lead_id}/reassign")
-async def reassign_lead(
-    lead_id: str,
-    data: Dict[str, Any] = Body(...),
-    current_user: Dict[str, Any] = Depends(require_user),
-):
-    """Reassign one lead (Wave 7 — thin wrapper around the reassignment service).
 
-    Kept for backwards compatibility with TeamLeadsPage and the
-    ReassignmentCenterPage 'Accept' button. All new code should call
-    ``POST /api/admin/reassign`` directly.
 
-    ACL is now enforced via ``app.services.reassignment`` (admin/team_lead
-    only; manager → 403). Body accepts the legacy ``managerId`` field as
-    well as ``toManagerId`` / ``newManagerId``.
-    """
-    from app.services import reassignment as _rs  # local import to avoid cycle
 
-    to_manager_id = (
-        data.get("toManagerId")
-        or data.get("newManagerId")
-        or data.get("managerId")
-    )
-    if not to_manager_id:
-        raise HTTPException(status_code=400, detail="toManagerId is required")
 
-    actor = {
-        "id":     current_user.get("id"),
-        "email":  current_user.get("email"),
-        "role":   current_user.get("role"),
-        "name":   current_user.get("name"),
-        "teamId": current_user.get("teamId"),
-    }
-    result = await _rs.reassign(
-        db,
-        entity="lead",
-        ids=[lead_id],
-        to_manager_id=to_manager_id,
-        reason=data.get("reason") or "Team Lead manual reassign",
-        actor=actor,
-    )
-    return {"success": result["success"], "data": result}
 
-@fastapi_app.get("/api/team/tasks")
-async def team_tasks():
-    """Team tasks"""
-    cursor = db.tasks.find({}, {'_id': 0}).limit(100)
-    items = await cursor.to_list(length=100)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/team/tasks/overdue")
-async def team_tasks_overdue():
-    """Overdue tasks"""
-    return {"success": True, "data": []}
-
-@fastapi_app.post("/api/team/tasks/{task_id}/escalate")
-async def escalate_task(task_id: str):
-    """Escalate task"""
-    await db.tasks.update_one({"id": task_id}, {"$set": {"escalated": True}})
-    return {"success": True}
-
-@fastapi_app.get("/api/team/shipping")
-async def team_shipping():
-    """Team shipping"""
-    cursor = db.shipments.find({}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
-
-@fastapi_app.get("/api/team/shipping/risky")
-async def team_shipping_risky():
-    """Risky shipments"""
-    return {"success": True, "data": []}
-
-@fastapi_app.get("/api/response-time/team")
-async def response_time_team(days: int = 7):
-    """Response time metrics"""
-    return {
-        "success": True,
-        "data": {
-            "avgResponseTime": 5,
-            "targetResponseTime": 10,
-            "managers": []
-        }
-    }
 
 # ═══════════════════════════════════════════════════════════════════
 # INGESTION/PARSER ADMIN ENDPOINTS
@@ -15502,125 +14915,18 @@ async def test_all_proxies():
 # INVOICES FULL ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.post("/api/invoices/create")
-async def create_invoice(data: Dict[str, Any] = Body(...)):
-    """Create invoice"""
-    invoice = {
-        "id": f"inv-{datetime.now(timezone.utc).timestamp()}",
-        "customerId": data.get("customerId"),
-        "dealId": data.get("dealId"),
-        "amount": data.get("amount"),
-        "currency": data.get("currency", "USD"),
-        "status": "pending",
-        "items": data.get("items", []),
-        "dueDate": data.get("dueDate"),
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    await db.invoices.insert_one(invoice)
-    return {"success": True, "invoice": invoice}
 
 # IMPORTANT: Specific routes MUST be before /{invoice_id} dynamic route!
-@fastapi_app.get("/api/invoices/me")
-async def my_invoices():
-    """Customer invoices - MUST be before /{invoice_id}"""
-    return {"success": True, "data": []}
-
-@fastapi_app.get("/api/invoices/manager/my", dependencies=[Depends(require_manager_or_admin)])
-async def manager_invoices():
-    """Manager invoices - MUST be before /{invoice_id}"""
-    cursor = db.invoices.find({}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
-
-@fastapi_app.get("/api/invoices/overdue")
-async def overdue_invoices():
-    """Overdue invoices - MUST be before /{invoice_id}"""
-    cursor = db.invoices.find({"status": "overdue"}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
-
-@fastapi_app.get("/api/invoices/analytics")
-async def invoice_analytics():
-    """Invoice analytics - MUST be before /{invoice_id}"""
-    return {
-        "success": True,
-        "analytics": {
-            "total": await db.invoices.count_documents({}),
-            "paid": await db.invoices.count_documents({"status": "paid"}),
-            "pending": await db.invoices.count_documents({"status": "pending"}),
-            "overdue": await db.invoices.count_documents({"status": "overdue"}),
-            "totalAmount": 0,
-            "paidAmount": 0
-        }
-    }
-
-@fastapi_app.post("/api/invoices/checkout")
-async def invoice_checkout(request: Request, data: Dict[str, Any] = Body(...)):
-    """Create a real Stripe Checkout session for an existing invoice.
-
-    Body: { "invoiceId": "...", "originUrl": "https://..." (optional) }
-    Returns: { success, url, sessionId, publishableKey, mode }
-    """
-    invoice_id = data.get("invoiceId") or data.get("invoice_id")
-    if not invoice_id:
-        raise HTTPException(status_code=400, detail="invoiceId is required")
-    invoice = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
-    if not invoice:
-        raise HTTPException(status_code=404, detail=f"Invoice {invoice_id} not found")
-    if invoice.get("status") == "paid":
-        raise HTTPException(status_code=400, detail="Invoice is already paid")
-
-    amount = invoice.get("amount") or invoice.get("total") or 0
-    description = invoice.get("description") or invoice.get("title") or f"Invoice {invoice_id}"
-    customer_id = invoice.get("customerId") or invoice.get("customer_id")
-    customer = (await db.customers.find_one({"customerId": customer_id}, {"_id": 0})) if customer_id else None
-    customer_email = (customer or {}).get("email")
-
-    payload = {
-        "amount": amount,
-        "description": description,
-        "invoiceId": invoice_id,
-        "currency": invoice.get("currency"),
-        "customerEmail": customer_email,
-    }
-    # Lazy import: Stripe helpers + checkout endpoint live in
-    # app/routers/payments.py (Wave 1 extraction).  This call is the legacy
-    # invoice-domain bridge into the payments router.
-    #
-    # Phase 5.5 / E (2026-05-19) — ``get_stripe_config`` now imported from
-    # its canonical service module (``app/services/stripe_config.py``);
-    # ``create_checkout_session`` stays in the payments router.
-    from app.routers.payments import create_checkout_session
-    from app.services.stripe_config import get_stripe_config
-    if data.get("originUrl"):
-        cfg = await get_stripe_config()
-        origin = str(data["originUrl"]).rstrip("/")
-        succ = cfg["successUrl"]; canc = cfg["cancelUrl"]
-        payload["successUrl"] = (succ if succ.startswith("http") else origin + (succ if succ.startswith("/") else f"/{succ}"))
-        payload["cancelUrl"]  = (canc if canc.startswith("http") else origin + (canc if canc.startswith("/") else f"/{canc}"))
-
-    return await create_checkout_session(request, payload)
 
 
-@fastapi_app.get("/api/invoices/{invoice_id}")
-async def get_invoice(invoice_id: str):
-    """Get invoice by ID - MUST be after specific routes"""
-    invoice = await db.invoices.find_one({"id": invoice_id}, {'_id': 0})
-    if not invoice:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-    return {"success": True, "data": invoice}
 
 
-@fastapi_app.post("/api/invoices/checkout/{invoice_id}")
-async def invoice_checkout_id(request: Request, invoice_id: str, data: Dict[str, Any] = Body(default={})):
-    """Convenience route: same as /api/invoices/checkout but with id in path."""
-    return await invoice_checkout(request, {**(data or {}), "invoiceId": invoice_id})
 
 
-@fastapi_app.post("/api/invoices/create-from-package")
-async def create_invoice_from_package(data: Dict[str, Any] = Body(...)):
-    """Create invoice from package"""
-    return await create_invoice(data)
+
+
+
+
 
 # ═══════════════════════════════════════════════════════════════════
 # SHIPMENTS FULL ENDPOINTS  
@@ -15741,172 +15047,9 @@ async def calculate_shipment_status(shipment_id: str):
 
 # ==================== SHIPMENT CRUD (UPDATED) ====================
 
-@fastapi_app.get("/api/shipments/{shipment_id}", dependencies=[Depends(require_manager_or_admin)])
-async def get_shipment(shipment_id: str):
-    """Get shipment with events timeline"""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    
-    # Get events
-    events = await db.shipment_events.find(
-        {'shipmentId': shipment_id}
-    ).sort('timestamp', -1).to_list(100)
-    
-    # Calculate current status from events
-    shipment['status'] = await calculate_shipment_status(shipment_id)
-    shipment['events'] = [serialize_doc(e) for e in events]
-    
-    return {"success": True, "data": serialize_doc(shipment)}
-
-@fastapi_app.post("/api/shipments", dependencies=[Depends(require_manager_or_admin)])
-async def create_shipment(data: Dict[str, Any] = Body(...)):
-    """Create shipment with initial event, route and journey stages."""
-    now = datetime.now(timezone.utc)
-    
-    shipment_id = f"ship_{int(now.timestamp())}_{str(uuid.uuid4())[:8]}"
-    
-    # Origin and destination with coordinates
-    origin = data.get("origin")
-    destination = data.get("destination")
-    
-    # If coordinates not provided, use defaults
-    if not origin or not origin.get("lat"):
-        origin = {
-            "name": data.get("originPort", "Los Angeles"),
-            "lat": 33.7405,
-            "lng": -118.2755
-        }
-    
-    if not destination or not destination.get("lat"):
-        destination = {
-            "name": data.get("destinationPort", "Odesa"),
-            "lat": 46.4825,
-            "lng": 30.7233
-        }
-    
-    # Generate route
-    route = generate_route(origin, destination)
-
-    # Journey stages: either provided by caller or default single 'vessel' stage.
-    raw_stages = data.get("stages")
-    if isinstance(raw_stages, list) and raw_stages:
-        stages: List[Dict[str, Any]] = []
-        for i, s in enumerate(raw_stages):
-            ns = _normalize_stage(s, i, len(raw_stages))
-            if not ns.get("id"):
-                ns["id"] = f"stage_{int(now.timestamp())}_{i+1}"
-            stages.append(ns)
-        # ensure exactly one active
-        active = next((s for s in stages if s.get("status") == "active"), None)
-        if not active:
-            stages[0]["status"] = "active"
-            stages[0]["startedAt"] = now
-            active = stages[0]
-        current_stage_id = data.get("currentStageId") or active["id"]
-    else:
-        stages = build_default_stages(origin, destination, data.get("vessel"))
-        current_stage_id = stages[0]["id"]
-
-    shipment = {
-        "id": shipment_id,
-        "vin": data.get("vin"),
-        "dealId": data.get("dealId"),
-        "customerId": data.get("customerId"),
-        "managerId": data.get("managerId"),
-        "containerNumber": data.get("containerNumber"),
-        "carrier": data.get("carrier"),
-        "vessel": data.get("vessel"),
-        "origin": origin,
-        "destination": destination,
-        "route": route,
-        "stages": stages,
-        "currentStageId": current_stage_id,
-        "currentPosition": origin,  # Start at origin
-        "progress": 0.0,
-        "lastEventProgress": 0.0,
-        "eta": data.get("eta"),
-        "trackingActive": data.get("trackingActive", False),
-        "trackingSource": "manual",
-        "events": [],
-        "lastEvent": None,
-        "lastEventTime": None,
-        "lastTrackingUpdate": now,
-        "created_at": now,
-        "updated_at": now
-    }
-    
-    await db.shipments.insert_one(shipment)
-    
-    # Create initial event
-    await create_shipment_event(
-        shipment_id=shipment_id,
-        event_type='shipment_created',
-        title='Відправлення створено',
-        location=origin.get("name"),
-        customer_id=data.get("customerId")
-    )
-    
-    logger.info(
-        f"[SHIPPING] Shipment created: {shipment_id} with {len(route)} route points, "
-        f"{len(stages)} stages, currentStage={current_stage_id}"
-    )
-    
-    return {"success": True, "shipment": serialize_doc(shipment)}
 
 
-@fastapi_app.put("/api/shipments/{shipment_id}", dependencies=[Depends(require_manager_or_admin)])
-async def update_shipment(shipment_id: str, data: Dict[str, Any] = Body(...)):
-    """Update shipment and create event if status/eta changed"""
-    
-    # Get current shipment
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    
-    # Check what changed
-    old_eta = shipment.get('eta')
-    new_eta = data.get('eta')
-    old_status = shipment.get('status')
-    new_status = data.get('status')
-    
-    # Update shipment
-    await db.shipments.update_one(
-        {"id": shipment_id},
-        {"$set": {**data, "updated_at": datetime.now(timezone.utc)}}
-    )
-    
-    # Create events for important changes
-    customer_id = shipment.get('customerId')
-    
-    if new_status and new_status != old_status:
-        await create_shipment_event(
-            shipment_id=shipment_id,
-            event_type='status_changed',
-            title=f'Статус: {new_status}',
-            location=data.get('location'),
-            meta={'oldStatus': old_status, 'newStatus': new_status},
-            customer_id=customer_id
-        )
-    
-    if new_eta and new_eta != old_eta:
-        await create_shipment_event(
-            shipment_id=shipment_id,
-            event_type='eta_changed',
-            title=f'Нова дата прибуття: {new_eta}',
-            meta={'oldEta': old_eta, 'newEta': new_eta},
-            customer_id=customer_id
-        )
-    
-    if data.get('containerNumber') and not shipment.get('containerNumber'):
-        await create_shipment_event(
-            shipment_id=shipment_id,
-            event_type='tracking_added',
-            title=f'Додано трекінг: {data["containerNumber"]}',
-            customer_id=customer_id
-        )
-    
-    return {"success": True}
+
 
 # ═══════════════════════════════════════════════════════════════════
 # JOURNEY API — stages, current position, events, manager controls
@@ -15923,423 +15066,36 @@ async def update_shipment(shipment_id: str, data: Dict[str, Any] = Body(...)):
 # ═══════════════════════════════════════════════════════════════════
 
 
-@fastapi_app.get("/api/shipments/{shipment_id}/journey", dependencies=[Depends(require_manager_or_admin)])
-async def get_shipment_journey(shipment_id: str):
-    """
-    One-shot cabinet view: stages, current stage, current position, progress,
-    ETA, recent events. Backfills stages[] lazily for legacy shipments.
-    """
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    ensure_shipment_stages(shipment)
-    if shipment.get('_stages_backfilled'):
-        await _persist_stages_backfill(shipment)
-    return {"ok": True, "shipment": serialize_journey(shipment)}
-
-
-@fastapi_app.put("/api/shipments/{shipment_id}/stages/{stage_id}", dependencies=[Depends(require_manager_or_admin)])
-async def update_shipment_stage(
-    shipment_id: str,
-    stage_id: str,
-    payload: Dict[str, Any] = Body(...),
-):
-    """
-    Edit a stage. Primary use-cases:
-      * bind / update vessel descriptor (`vessel: {mmsi, imo, name}`)
-      * change label / from / to
-      * change type (land/vessel/port)
-    """
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    ensure_shipment_stages(shipment)
-    stages = shipment["stages"]
-    idx = next((i for i, s in enumerate(stages) if s.get("id") == stage_id), -1)
-    if idx < 0:
-        raise HTTPException(status_code=404, detail="Stage not found")
-
-    stage = dict(stages[idx])
-    prev_status = stage.get("status")
-    allowed = {"label", "from", "to", "fromPoint", "toPoint", "type", "vessel", "status"}
-    for k in list(payload.keys()):
-        if k in allowed:
-            stage[k] = payload[k]
-    stage = _normalize_stage(stage, idx, len(stages))
-
-    # Stage transition guard — prevent menu managers from breaking the state
-    # machine (e.g. pending → done without ever being active). The dedicated
-    # /advance and /stages/{id}/activate endpoints orchestrate transitions
-    # safely; PUT is only for field edits, so we restrict status moves.
-    new_status = stage.get("status")
-    if new_status != prev_status:
-        allowed_next = JOURNEY_STAGE_TRANSITIONS.get(prev_status or "pending", set())
-        if new_status not in allowed_next:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Invalid stage transition '{prev_status}' → '{new_status}'. "
-                    f"Use POST /stages/{stage_id}/activate or POST /stages/advance. "
-                    f"Allowed: {sorted(allowed_next)}"
-                ),
-            )
-    stages[idx] = stage
-
-    now = datetime.now(timezone.utc)
-    update_set: Dict[str, Any] = {"stages": stages, "updated_at": now}
-    # If this is the currently-active stage and vessel was (re)bound, flip
-    # trackingActive on and mirror the vessel to the legacy top-level field
-    # so old parts of the system keep working.
-    if stage.get("id") == shipment.get("currentStageId") and stage.get("type") == "vessel":
-        if stage.get("vessel"):
-            update_set["vessel"] = stage["vessel"]
-            update_set["trackingActive"] = True
-
-    await db.shipments.update_one({"id": shipment_id}, {"$set": update_set})
-
-    # Event: vessel_assigned (if payload bound a vessel)
-    if "vessel" in payload and payload["vessel"]:
-        await add_shipment_event(
-            shipment_id=shipment_id,
-            event_type="vessel_assigned",
-            label=f"Прив'язано судно: {stage['vessel'].get('name') or stage['vessel'].get('mmsi') or stage['vessel'].get('imo')}",
-            meta={"stageId": stage_id, "vessel": stage["vessel"]},
-            customer_id=shipment.get("customerId"),
-        )
-
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    return {"ok": True, "shipment": serialize_journey(fresh)}
-
-
-@fastapi_app.post("/api/shipments/{shipment_id}/stages", dependencies=[Depends(require_manager_or_admin)])
-async def replace_shipment_stages(
-    shipment_id: str,
-    payload: Dict[str, Any] = Body(...),
-):
-    """Replace the whole stages[] array at once (manager override / initial setup)."""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    raw = payload.get("stages") or []
-    if not isinstance(raw, list) or not raw:
-        raise HTTPException(status_code=400, detail="stages[] must be a non-empty array")
-    now = datetime.now(timezone.utc)
-    # ensure exactly one active; fallback to first
-    normalized: List[Dict[str, Any]] = []
-    for i, s in enumerate(raw):
-        n = _normalize_stage(s, i, len(raw))
-        if not n.get("id"):
-            n["id"] = f"stage_{int(now.timestamp())}_{i+1}"
-        normalized.append(n)
-    active_id = payload.get("currentStageId")
-    if not active_id or active_id not in {s["id"] for s in normalized}:
-        # pick first 'active' or first 'pending' or first
-        act = next((s for s in normalized if s.get("status") == "active"), None)
-        active_id = (act or normalized[0])["id"]
-    # force statuses: the "active" one becomes active, earlier ones done,
-    # later ones pending — but only if status wasn't explicitly set.
-    seen_active = False
-    for s in normalized:
-        if s["id"] == active_id:
-            s["status"] = "active"
-            seen_active = True
-        elif not seen_active:
-            if s.get("status") not in ("done", "skipped"):
-                s["status"] = s.get("status") or "done"
-        else:
-            if s.get("status") not in ("done", "skipped"):
-                s["status"] = "pending"
-
-    await db.shipments.update_one(
-        {"id": shipment_id},
-        {"$set": {"stages": normalized, "currentStageId": active_id, "updated_at": now}},
-    )
-    await add_shipment_event(
-        shipment_id=shipment_id,
-        event_type="stages_replaced",
-        label="Маршрут оновлено",
-        meta={"stagesCount": len(normalized), "currentStageId": active_id},
-        customer_id=shipment.get("customerId"),
-    )
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    return {"ok": True, "shipment": serialize_journey(fresh)}
-
-
-@fastapi_app.post("/api/shipments/{shipment_id}/stages/advance", dependencies=[Depends(require_manager_or_admin)])
-async def advance_shipment_stage(shipment_id: str):
-    """Mark the current stage 'done' and activate the next one (if any)."""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    ensure_shipment_stages(shipment)
-    stages = shipment["stages"]
-    cur_id = shipment.get("currentStageId")
-    idx = next((i for i, s in enumerate(stages) if s.get("id") == cur_id), -1)
-    if idx < 0:
-        raise HTTPException(status_code=400, detail="No active stage")
-
-    now = datetime.now(timezone.utc)
-    stages[idx]["status"] = "done"
-    stages[idx]["completedAt"] = now
-
-    next_id = cur_id
-    new_status_msg = "Ланцюжок завершено"
-    if idx + 1 < len(stages):
-        stages[idx + 1]["status"] = "active"
-        stages[idx + 1]["startedAt"] = now
-        next_id = stages[idx + 1]["id"]
-        new_status_msg = f"Перехід на етап: {stages[idx + 1].get('label')}"
-    else:
-        # no next stage — mark shipment delivered
-        await db.shipments.update_one(
-            {"id": shipment_id},
-            {"$set": {"status": "delivered", "trackingActive": False}},
-        )
-
-    await db.shipments.update_one(
-        {"id": shipment_id},
-        {"$set": {"stages": stages, "currentStageId": next_id, "updated_at": now}},
-    )
-    await add_shipment_event(
-        shipment_id=shipment_id,
-        event_type="stage_changed",
-        label=new_status_msg,
-        meta={"fromStageId": cur_id, "toStageId": next_id},
-        customer_id=shipment.get("customerId"),
-    )
-    if idx + 1 >= len(stages):
-        await add_shipment_event(
-            shipment_id=shipment_id,
-            event_type="delivered",
-            label="Доставку завершено",
-            customer_id=shipment.get("customerId"),
-        )
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    return {"ok": True, "shipment": serialize_journey(fresh)}
-
-
-@fastapi_app.post("/api/shipments/{shipment_id}/stages/{stage_id}/activate", dependencies=[Depends(require_manager_or_admin)])
-async def activate_shipment_stage(shipment_id: str, stage_id: str):
-    """Manager override: jump directly to a specific stage."""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    ensure_shipment_stages(shipment)
-    stages = shipment["stages"]
-    target_idx = next((i for i, s in enumerate(stages) if s.get("id") == stage_id), -1)
-    if target_idx < 0:
-        raise HTTPException(status_code=404, detail="Stage not found")
-    now = datetime.now(timezone.utc)
-    for i, s in enumerate(stages):
-        if i < target_idx and s.get("status") not in ("skipped",):
-            s["status"] = "done"
-            if not s.get("completedAt"):
-                s["completedAt"] = now
-        elif i == target_idx:
-            s["status"] = "active"
-            s["startedAt"] = s.get("startedAt") or now
-            s["completedAt"] = None
-        else:
-            s["status"] = "pending"
-            s["startedAt"] = None
-            s["completedAt"] = None
-
-    await db.shipments.update_one(
-        {"id": shipment_id},
-        {"$set": {"stages": stages, "currentStageId": stage_id, "updated_at": now}},
-    )
-    await add_shipment_event(
-        shipment_id=shipment_id,
-        event_type="stage_changed",
-        label=f"Активовано етап: {stages[target_idx].get('label')}",
-        meta={"toStageId": stage_id, "override": True},
-        customer_id=shipment.get("customerId"),
-    )
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    return {"ok": True, "shipment": serialize_journey(fresh)}
 
 
 
 
-@fastapi_app.get("/api/shipments/stalled", dependencies=[Depends(require_admin)])
-async def stalled_shipments():
-    """Stalled shipments (no updates > 5 days)"""
-    five_days_ago = datetime.now(timezone.utc) - timedelta(days=5)
-    
-    cursor = db.shipments.find({
-        "lastTrackingUpdate": {"$lt": five_days_ago},
-        "trackingActive": True
-    }).limit(50)
-    
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": [serialize_doc(i) for i in items]}
+
+
+
+
+
+
+
+
 
 
 # ==================== TEAM LEAD ENDPOINTS ====================
 
-@fastapi_app.get("/api/team/shipping")
-async def team_shipping_overview(issue: Optional[str] = None):
-    """
-    Team Lead shipping dashboard
-    
-    ?issue=stalled - застрявшие (>5 дней без обновлений)
-    ?issue=no_tracking - без трекинга
-    ?issue=risky - рисковые (ETA просрочена)
-    """
-    now = datetime.now(timezone.utc)
-    query = {}
-    
-    if issue == 'stalled':
-        five_days_ago = now - timedelta(days=5)
-        query = {
-            "lastTrackingUpdate": {"$lt": five_days_ago},
-            "trackingActive": True
-        }
-    elif issue == 'no_tracking':
-        query = {
-            "$or": [
-                {"containerNumber": {"$exists": False}},
-                {"containerNumber": None},
-                {"containerNumber": ""}
-            ]
-        }
-    elif issue == 'risky':
-        query = {
-            "eta": {"$lt": now.isoformat()},
-            "status": {"$nin": ["delivered", "ready_for_pickup"]}
-        }
-    
-    shipments = await db.shipments.find(query).sort('created_at', -1).limit(50).to_list(50)
-    
-    # Enrich with events count
-    for s in shipments:
-        events_count = await db.shipment_events.count_documents({'shipmentId': s['id']})
-        s['eventsCount'] = events_count
-        
-        # Calculate status from events
-        s['status'] = await calculate_shipment_status(s['id'])
-    
-    return {
-        "success": True,
-        "data": [serialize_doc(s) for s in shipments],
-        "total": len(shipments)
-    }
 
 
-@fastapi_app.get("/api/team/shipping/stalled")
-async def team_stalled_shipments():
-    """Alias for /api/team/shipping?issue=stalled"""
-    return await team_shipping_overview(issue='stalled')
 
 
-@fastapi_app.get("/api/team/shipping/risky")
-async def team_risky_shipments():
-    """Alias for /api/team/shipping?issue=risky"""
-    return await team_shipping_overview(issue='risky')
 
 
-@fastapi_app.post("/api/team/shipping/{shipment_id}/ping-manager")
-async def ping_manager_about_shipment(shipment_id: str):
-    """Team Lead pings manager to update shipment"""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    
-    manager_id = shipment.get('managerId')
-    if not manager_id:
-        raise HTTPException(status_code=400, detail="No manager assigned")
-    
-    # Create notification
-    notification = {
-        '_id': str(uuid.uuid4()),
-        'userId': manager_id,
-        'type': 'shipment_reminder',
-        'title': 'Оновіть статус доставки',
-        'message': f'Shipment {shipment_id} потребує оновлення',
-        'entityId': shipment_id,
-        'entityType': 'shipment',
-        'read': False,
-        'created_at': datetime.now(timezone.utc)
-    }
-    
-    await db.notifications.insert_one(notification)
-    
-    # Emit to manager via Socket.IO
-    await sio.emit('notification', notification, room=f"user_{manager_id}")
-    
-    return {"success": True, "message": "Manager notified"}
 
 
-@fastapi_app.post("/api/team/shipping/{shipment_id}/create-task")
-async def create_shipment_task(shipment_id: str):
-    """Team Lead creates task for manager to check shipment"""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    
-    manager_id = shipment.get('managerId')
-    if not manager_id:
-        raise HTTPException(status_code=400, detail="No manager assigned")
-    
-    # Create task
-    task = {
-        '_id': str(uuid.uuid4()),
-        'type': 'shipment_check',
-        'title': f'Перевірити статус доставки VIN {shipment.get("vin")}',
-        'description': f'Shipment {shipment_id} needs status update',
-        'assigneeId': manager_id,
-        'shipmentId': shipment_id,
-        'priority': 'high',
-        'status': 'pending',
-        'deadline': datetime.now(timezone.utc) + timedelta(hours=24),
-        'created_at': datetime.now(timezone.utc)
-    }
-    
-    await db.tasks.insert_one(task)
-    
-    return {"success": True, "taskId": task['_id']}
 
 
-@fastapi_app.post("/api/team/shipping/{shipment_id}/escalate")
-async def escalate_shipment(shipment_id: str):
-    """Team Lead escalates shipment issue to owner"""
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    
-    # Create alert
-    alert = {
-        '_id': str(uuid.uuid4()),
-        'type': 'shipment_critical',
-        'severity': 'critical',
-        'title': f'Критична проблема з доставкою {shipment.get("vin")}',
-        'entityId': shipment_id,
-        'entityType': 'shipment',
-        'message': 'Team Lead escalated this shipment',
-        'created_at': datetime.now(timezone.utc),
-        'resolved': False
-    }
-    
-    await db.alerts.insert_one(alert)
-    
-    # Emit to admin (find user with role=master_admin/admin)
-    admin = await db.staff.find_one({'role': {'$in': ['master_admin', 'admin']}})
-    if admin:
-        await sio.emit('alert', alert, room=f"user_{admin['_id']}")
-    
-    return {"success": True, "alertId": alert['_id']}
 
 
 # DocuSign
-@fastapi_app.get("/api/docusign/envelopes/{envelope_id}")
-async def get_docusign_envelope(envelope_id: str):
-    """Get DocuSign envelope"""
-    return {"success": True, "data": {"id": envelope_id, "status": "pending"}}
 
-@fastapi_app.post("/api/docusign/envelopes")
-async def create_docusign_envelope(data: Dict[str, Any] = Body(...)):
-    """Create DocuSign envelope"""
-    return {"success": True, "envelopeId": f"env-{datetime.now(timezone.utc).timestamp()}"}
 
 # ═══════════════════════════════════════════════════════════════════
 # ESCALATIONS ENDPOINTS
@@ -16554,14 +15310,6 @@ async def _count_overdue(days: int) -> int:
 
 
 # ── Settings endpoints ───────────────────────────────────────────────
-@fastapi_app.get("/api/invoice-reminders/settings")
-async def get_reminder_settings():
-    """Return the live reminder-settings doc.
-
-    Defaults are seeded on first read so the response is always populated.
-    """
-    cfg = await _load_reminder_settings()
-    return {"success": True, "data": cfg, "defaults": REMINDER_SETTINGS_DEFAULTS}
 
 
 _REMINDER_INT_FIELDS = {
@@ -16576,219 +15324,13 @@ _REMINDER_INT_FIELDS = {
 _REMINDER_CHANNEL_ALLOWED = {"email", "in_app", "telegram", "sms"}
 
 
-@fastapi_app.put("/api/invoice-reminders/settings")
-async def update_reminder_settings(payload: Dict[str, Any] = Body(default={})):
-    """Update reminder settings. Admin-style endpoint — no destructive ops.
-
-    Accepted fields (everything else is ignored):
-      • enabled (bool)
-      • level1_days, level2_days, level3_days, critical_days (int)
-      • reminder_after_days, cooldown_hours, pre_reminder_hours (int)
-      • channels (list[str], subset of {email,in_app,telegram,sms})
-
-    Validation:
-      • int fields are clamped to safe ranges
-      • escalation thresholds must satisfy level1 ≤ level2 ≤ level3 ≤ critical
-      • at least one channel must remain enabled
-    """
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail="payload must be an object")
-
-    updates: Dict[str, Any] = {}
-    errors: List[str] = []
-
-    if "enabled" in payload:
-        updates["enabled"] = bool(payload["enabled"])
-
-    for field, (lo, hi) in _REMINDER_INT_FIELDS.items():
-        if field in payload and payload[field] is not None:
-            try:
-                v = int(payload[field])
-            except (TypeError, ValueError):
-                errors.append(f"{field} must be an integer")
-                continue
-            if v < lo or v > hi:
-                errors.append(f"{field} out of range [{lo}, {hi}]")
-                continue
-            updates[field] = v
-
-    if "channels" in payload:
-        raw = payload["channels"] or []
-        if not isinstance(raw, list):
-            errors.append("channels must be a list of strings")
-        else:
-            cleaned = [c for c in raw if isinstance(c, str) and c in _REMINDER_CHANNEL_ALLOWED]
-            if not cleaned:
-                errors.append("at least one valid channel is required")
-            else:
-                updates["channels"] = list(dict.fromkeys(cleaned))  # dedupe preserving order
-
-    if errors:
-        raise HTTPException(status_code=422, detail={"errors": errors})
-
-    if not updates:
-        # Nothing to update — still return the current settings so the UI stays in sync.
-        return {"success": True, "data": await _load_reminder_settings(), "noop": True}
-
-    # Order invariant: level1 ≤ level2 ≤ level3 ≤ critical (use merged view).
-    current = await _load_reminder_settings()
-    merged = {**current, **updates}
-    order = [merged["level1_days"], merged["level2_days"], merged["level3_days"], merged["critical_days"]]
-    if not (order[0] <= order[1] <= order[2] <= order[3]):
-        raise HTTPException(
-            status_code=422,
-            detail={"errors": [
-                "escalation thresholds must satisfy level1_days ≤ level2_days ≤ level3_days ≤ critical_days"
-            ]},
-        )
-
-    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-    try:
-        await db.reminder_settings.update_one(
-            {"id": REMINDER_SETTINGS_ID},
-            {"$set": updates, "$setOnInsert": {"id": REMINDER_SETTINGS_ID, "created_at": updates["updated_at"]}},
-            upsert=True,
-        )
-    except Exception:
-        logger.exception("[reminders] failed to persist settings")
-        raise HTTPException(status_code=500, detail="failed to persist settings")
-
-    return {"success": True, "data": await _load_reminder_settings()}
 
 
 # ── Read endpoints (driven by live settings) ─────────────────────────
-@fastapi_app.get("/api/invoice-reminders/critical")
-async def critical_reminders(limit: int = 50):
-    """Critical (≥ `critical_days` overdue, still unpaid) invoices, newest-first.
-
-    Returns ALWAYS a list. Frontend uses len(data)==0 → honest empty state.
-    """
-    cfg = await _load_reminder_settings()
-    cutoff = _iso_now_minus(int(cfg.get("critical_days", 7)))
-    q = dict(_invoice_is_unpaid_query())
-    q["$or"] = [
-        {"dueDate": {"$lte": cutoff}},
-        {"due_date": {"$lte": cutoff}},
-        {"dueDate": {"$exists": False}, "created_at": {"$lte": cutoff}},
-    ]
-    try:
-        cursor = db.invoices.find(q, {"_id": 0}).sort("dueDate", 1).limit(int(limit))
-        items = await cursor.to_list(length=int(limit))
-    except Exception:
-        logger.exception("[reminders] critical_reminders query failed")
-        items = []
-    return items
 
 
-@fastapi_app.get("/api/invoice-reminders/escalation-summary")
-async def reminder_escalation_summary():
-    """Real escalation counters for the Invoice Reminders dashboard.
-
-    Counters use thresholds from `reminder_settings`:
-        level1Count   — ≥ level1_days overdue (Manager)
-        level2Count   — ≥ level2_days overdue (Team Lead)
-        level3Count   — ≥ level3_days overdue (Owner)
-        criticalCount — ≥ critical_days overdue (immediate action)
-
-    Also emits:
-        totalInvoices     — total invoices in the system
-        unpaidInvoices    — total unpaid (any age)
-        hasData           — true ⇔ at least one invoice exists
-        lastProcessedAt   — newest `lastReminderAt` across all invoices (or null)
-        settings          — the live thresholds (so frontend tooltips stay truthful)
-    """
-    cfg = await _load_reminder_settings()
-    try:
-        total_invoices = await db.invoices.count_documents({})
-    except Exception:
-        logger.exception("[reminders] count total invoices failed")
-        total_invoices = 0
-    try:
-        unpaid_invoices = await db.invoices.count_documents(_invoice_is_unpaid_query())
-    except Exception:
-        unpaid_invoices = 0
-
-    level1 = await _count_overdue(int(cfg.get("level1_days", 1)))
-    level2 = await _count_overdue(int(cfg.get("level2_days", 3)))
-    level3 = await _count_overdue(int(cfg.get("level3_days", 5)))
-    critical = await _count_overdue(int(cfg.get("critical_days", 7)))
-
-    last_processed_at = None
-    try:
-        newest = await db.invoices.find_one(
-            {"lastReminderAt": {"$exists": True, "$ne": None}},
-            {"_id": 0, "lastReminderAt": 1},
-            sort=[("lastReminderAt", -1)],
-        )
-        if newest:
-            last_processed_at = newest.get("lastReminderAt")
-    except Exception:
-        pass
-
-    return {
-        "success": True,
-        "hasData": total_invoices > 0,
-        "totalInvoices": total_invoices,
-        "unpaidInvoices": unpaid_invoices,
-        "level1Count": level1,
-        "level2Count": level2,
-        "level3Count": level3,
-        "criticalCount": critical,
-        "lastProcessedAt": last_processed_at,
-        "settings": {
-            "enabled": cfg.get("enabled", True),
-            "level1_days": cfg.get("level1_days", 1),
-            "level2_days": cfg.get("level2_days", 3),
-            "level3_days": cfg.get("level3_days", 5),
-            "critical_days": cfg.get("critical_days", 7),
-            "cooldown_hours": cfg.get("cooldown_hours", 48),
-            "reminder_after_days": cfg.get("reminder_after_days", 3),
-            "pre_reminder_hours": cfg.get("pre_reminder_hours", 24),
-            "channels": cfg.get("channels", ["email", "in_app"]),
-        },
-    }
 
 
-@fastapi_app.post("/api/invoice-reminders/process")
-async def process_reminders():
-    """Run the payment-reminder scanner ONCE, on demand.
-
-    Returns the real `processed` (invoices inspected) and `reminders`
-    (notifications dispatched) counts so the "Run processing" button is
-    no longer decorative. Surfaces the actual error message instead of
-    a generic 500 so the UI can show useful feedback.
-    """
-    try:
-        cfg = await _load_reminder_settings()
-        if not cfg.get("enabled", True):
-            return {
-                "success": True,
-                "processed": 0,
-                "reminders": 0,
-                "skipped": True,
-                "reason": "reminder_engine_disabled",
-                "ranAt": datetime.now(timezone.utc).isoformat(),
-            }
-        res = await _run_payment_reminders_once(settings=cfg)
-        return {
-            "success": True,
-            "processed": int(res.get("processed", 0)),
-            "reminders": int(res.get("reminders", 0)),
-            "ranAt": datetime.now(timezone.utc).isoformat(),
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("[reminders] on-demand process failed")
-        # Return a 200 with success=false so the UI can show the actual reason,
-        # not a generic toast. This is intentional: the operator needs context.
-        return {
-            "success": False,
-            "processed": 0,
-            "reminders": 0,
-            "error": str(e) or e.__class__.__name__,
-            "ranAt": datetime.now(timezone.utc).isoformat(),
-        }
 
 # ═══════════════════════════════════════════════════════════════════
 # VEHICLES EXTENDED ENDPOINTS
@@ -17484,95 +16026,12 @@ async def get_customers_health_bulk(ids: str = ""):
     return {"success": True, "items": items}
 
 
-@fastapi_app.get("/api/customers/{customer_id}/contracts")
-async def get_customer_contracts(customer_id: str):
-    """Read-only list of contracts for a customer (from contracts_v2).
-
-    Each row carries deal info inline so the UI can render the table
-    without N+1 lookups.
-    """
-    cust = await db.customers.find_one({"id": customer_id}, {"_id": 0})
-    if not cust:
-        raise HTTPException(status_code=404, detail="Customer not found")
-    try:
-        items = await db.contracts_v2.find(
-            {"$or": [{"customer_id": customer_id}, {"customerId": customer_id}]},
-            {"_id": 0},
-        ).sort("created_at", -1).to_list(length=200)
-    except Exception:
-        items = []
-    return {"success": True, "items": items, "total": len(items)}
 
 
-@fastapi_app.get("/api/customers/{customer_id}/documents")
-async def get_customer_documents(customer_id: str):
-    """Read-only list of customer documents from db.documents."""
-    cust = await db.customers.find_one({"id": customer_id}, {"_id": 0})
-    if not cust:
-        raise HTTPException(status_code=404, detail="Customer not found")
-    try:
-        items = await db.documents.find(
-            {"$or": [{"customer_id": customer_id}, {"customerId": customer_id}]},
-            {"_id": 0},
-        ).sort("created_at", -1).to_list(length=500)
-    except Exception:
-        items = []
-    return {"success": True, "items": items, "total": len(items)}
 
 
-@fastapi_app.post("/api/customers/{customer_id}/documents")
-async def upload_customer_document(customer_id: str, payload: Dict[str, Any] = Body(...)):
-    """Create a `documents` row for a customer.
-
-    Accepts either:
-      * `{ file_url, name, type, mime }` — pre-uploaded asset
-      * `{ data_url, name, type, mime }` — inline base64 (capped at 8 MB)
-
-    File-storage is intentionally minimal: we store metadata + the data
-    URL/asset URL. Heavy binary storage will move to S3/Object storage
-    in a later wave; the schema stays compatible.
-    """
-    import uuid
-    cust = await db.customers.find_one({"id": customer_id}, {"_id": 0})
-    if not cust:
-        raise HTTPException(status_code=404, detail="Customer not found")
-
-    name  = (payload.get("name") or "document").strip()
-    dtype = (payload.get("type") or "other").strip()
-    mime  = (payload.get("mime") or "application/octet-stream").strip()
-    url   = payload.get("file_url") or payload.get("data_url") or ""
-    if not url:
-        raise HTTPException(status_code=400, detail="file_url or data_url is required")
-    if isinstance(url, str) and url.startswith("data:") and len(url) > 8 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Data URL exceeds 8 MB cap")
-
-    doc = {
-        "id":           str(uuid.uuid4()),
-        "customer_id":  customer_id,
-        "name":         name,
-        "type":         dtype,
-        "mime":         mime,
-        "file_url":     url,
-        "size":         len(url) if isinstance(url, str) else 0,
-        "uploaded_by":  payload.get("uploaded_by"),
-        "tags":         payload.get("tags") or [],
-        "expires_at":   payload.get("expires_at"),
-        "status":       "active",
-        "created_at":   datetime.now(timezone.utc),
-    }
-    await db.documents.insert_one({**doc})
-    return {"success": True, "document": doc}
 
 
-@fastapi_app.delete("/api/customers/{customer_id}/documents/{document_id}")
-async def delete_customer_document(customer_id: str, document_id: str):
-    res = await db.documents.delete_one({
-        "id": document_id,
-        "$or": [{"customer_id": customer_id}, {"customerId": customer_id}],
-    })
-    if not res.deleted_count:
-        raise HTTPException(status_code=404, detail="Document not found")
-    return {"success": True, "deleted": document_id}
 
 
 # Legacy /360 endpoint replaced — keep this anchor so search tools land here.
@@ -17625,133 +16084,10 @@ async def get_customer_timeline(customer_id: str, limit: int = 50):
 # DEALS EXTENDED ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.get("/api/deals/{deal_id}")
-async def get_deal(deal_id: str):
-    """Get deal — matches on `id` first, falls back to legacy `_id`."""
-    deal = await db.deals.find_one({"id": deal_id})
-    if not deal:
-        # Legacy compatibility: pre-fix deals only had `_id`.
-        deal = await db.deals.find_one({"_id": deal_id})
-    if not deal:
-        raise HTTPException(status_code=404, detail="Deal not found")
-    # Always emit `id` and `_id` as strings.
-    _id = deal.pop("_id", None)
-    if _id is not None:
-        deal["_id"] = str(_id)
-        if not deal.get("id"):
-            deal["id"] = str(_id)
-            # Opportunistic backfill so subsequent listings work.
-            try:
-                await db.deals.update_one(
-                    {"_id": _id, "$or": [{"id": {"$exists": False}}, {"id": None}, {"id": ""}]},
-                    {"$set": {"id": str(_id)}},
-                )
-            except Exception:
-                pass
-    return {"success": True, "data": deal}
-
-@fastapi_app.post("/api/deals")
-async def create_deal(data: Dict[str, Any] = Body(...)):
-    """
-    Create deal
-    
-    Auto-creates shipment if stage = 'shipping'
-    """
-    now = datetime.now(timezone.utc)
-    
-    deal_id = f"deal_{int(now.timestamp())}_{str(uuid.uuid4())[:8]}"
-    
-    # Wave 6 audit fix: write BOTH `_id` and `id` so the document is
-    # selectable in the frontend pipeline picker (which keys off `id`).
-    # If caller already provided `id` or `_id`, respect it.
-    incoming_id = data.get("id") or data.get("_id") or deal_id
-    deal_id = str(incoming_id)
-    data.pop("_id", None)
-    data.pop("id", None)
-
-    deal = {
-        "_id": deal_id,
-        "id": deal_id,
-        **data,
-        "created_at": now,
-        "updated_at": now
-    }
-    
-    await db.deals.insert_one(deal)
-
-    # ─── Wave 6: derive + persist pipeline_stage on insert ───────────────
-    try:
-        from app.wave6.pipeline import map_legacy_to_pipeline as _w6_map
-        from app.wave6.timeline import write_event as _w6_tl, render_deal_created as _w6_rdc
-        pl_stage = _w6_map(data.get("stage") or data.get("status"))
-        await db.deals.update_one(
-            {"_id": deal_id},
-            {"$set": {"pipeline_stage": pl_stage}},
-        )
-        await _w6_tl(
-            db,
-            deal_id=deal_id,
-            event_type="deal_created",
-            message=_w6_rdc(
-                title=data.get("title") or "Deal",
-                vin=data.get("vin"),
-                by_email=(data.get("created_by") or "system"),
-            ),
-            i18n_key="timeline.deal_created",
-            data={
-                "title": data.get("title"),
-                "vin": data.get("vin"),
-                "customer_id": data.get("customer_id") or data.get("customerId"),
-                "pipeline_stage": pl_stage,
-            },
-            actor={"email": data.get("created_by"), "role": "system"},
-        )
-    except Exception as _w6e:
-        logger.warning(f"[wave6] deal_created hook failed: {_w6e}")
-    
-    # 🔥 AUTO-CREATE SHIPMENT if stage = 'shipping'
-    if data.get('stage') == 'shipping' or data.get('status') == 'shipping':
-        try:
-            shipment_data = {
-                "vin": data.get("vin"),
-                "dealId": deal_id,
-                "customerId": data.get("customer_id") or data.get("customerId"),
-                "managerId": data.get("assigned_to") or data.get("managerId"),
-                "origin": data.get("pickup_location", "Los Angeles, USA"),
-                "destination": data.get("delivery_location", "Odesa, Ukraine"),
-                "eta": data.get("expected_delivery"),
-                "trackingActive": False
-            }
-            
-            # Create shipment via endpoint logic
-            shipment_response = await create_shipment(shipment_data)
-            
-            logger.info(f"[DEAL] Auto-created shipment for deal {deal_id}")
-            
-        except Exception as e:
-            logger.error(f"[DEAL] Failed to auto-create shipment: {e}")
-    
-    return {"success": True, "deal": serialize_doc(deal)}
 
 
-@fastapi_app.put("/api/deals/{deal_id}")
-async def update_deal(deal_id: str, data: Dict[str, Any] = Body(...)):
-    """Update deal"""
-    await db.deals.update_one({"id": deal_id}, {"$set": data})
-    return {"success": True}
 
-@fastapi_app.get("/api/deals/stats")
-async def deal_stats():
-    """Deal statistics"""
-    return {
-        "success": True,
-        "stats": {
-            "total": await db.deals.count_documents({}),
-            "won": await db.deals.count_documents({"status": "won"}),
-            "lost": await db.deals.count_documents({"status": "lost"}),
-            "inProgress": await db.deals.count_documents({"status": {"$nin": ["won", "lost"]}})
-        }
-    }
+
 
 # ═══════════════════════════════════════════════════════════════════
 # MARKETING ENDPOINTS (DEPRECATED - NOT USED)
@@ -17870,43 +16206,9 @@ async def vin_search_query(q: str = ""):
 # DOCUMENTS ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.get("/api/documents")
-async def list_documents(limit: int = 50):
-    """List documents"""
-    cursor = db.documents.find({}, {'_id': 0}).limit(limit)
-    items = await cursor.to_list(length=limit)
-    return {"success": True, "data": items}
 
-@fastapi_app.get("/api/documents/{document_id}")
-async def get_document(document_id: str):
-    """Get document"""
-    doc = await db.documents.find_one({"id": document_id}, {'_id': 0})
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
-    return {"success": True, "data": doc}
 
-@fastapi_app.post("/api/documents")
-async def create_document(data: Dict[str, Any] = Body(...)):
-    """Create document"""
-    doc = {
-        "id": f"doc-{datetime.now(timezone.utc).timestamp()}",
-        "name": data.get("name"),
-        "type": data.get("type"),
-        "dealId": data.get("dealId"),
-        "customerId": data.get("customerId"),
-        "url": data.get("url"),
-        "status": "pending",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    await db.documents.insert_one(doc)
-    return {"success": True, "document": doc}
 
-@fastapi_app.get("/api/documents/queue/pending-verification")
-async def documents_pending_verification():
-    """Documents pending verification"""
-    cursor = db.documents.find({"status": "pending"}, {'_id': 0}).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "data": items}
 
 # ═══════════════════════════════════════════════════════════════════
 # ROUTING ENDPOINTS
@@ -18265,205 +16567,6 @@ async def my_intent():
 # domain.  It lazy-imports helpers from app.routers.payments inside the body.
 # ═
 
-@fastapi_app.post("/api/stripe/webhook")
-async def stripe_webhook(request: Request):
-    """Stripe webhook receiver — production hardened.
-
-    Guarantees:
-      • Always returns 200 (except 400 on invalid signature, which Stripe
-        does NOT retry on) so we never get stuck in the retry loop that
-        causes the 100 % error rate visible in the Stripe dashboard.
-      • Idempotent: every event_id is recorded into `webhook_events`
-        with a unique index. Repeated deliveries are no-ops.
-      • Updates BOTH legacy (admin-invoice) payments via
-        _record_payment_from_stripe AND new cabinet-source payments via
-        _confirm_cabinet_payment, then recomputes the deal payment status.
-      • Webhook secret loaded from Stripe admin config first, falls back
-        to the STRIPE_WEBHOOK_SECRET env var.
-    """
-    # Lazy imports: payment domain helpers were extracted to
-    # app/routers/payments.py during the Wave 1 refactor.  The webhook
-    # is the integration boundary and stays here; it imports the helpers
-    # from the new router module.
-    #
-    # Phase 5.5 / E (2026-05-19) — ``_get_stripe_config`` was moved out
-    # of the payments router to its canonical home at
-    # ``app/services/stripe_config.py`` (public name
-    # ``get_stripe_config``). The webhook now imports it directly from
-    # the service module; the two remaining helpers (Stripe object
-    # confirmation + payment-record persistence) stay in the router.
-    from app.services.stripe_config import get_stripe_config
-    from app.routers.payments import (
-        _confirm_cabinet_payment,
-        _record_payment_from_stripe,
-    )
-
-    body = await request.body()
-    sig_header = request.headers.get("stripe-signature", "")
-
-    # Resolve secrets — config first, env fallback
-    cfg: Dict[str, Any] = {}
-    try:
-        cfg = await get_stripe_config()
-    except Exception:
-        logger.exception("[stripe-webhook] get_stripe_config failed")
-
-    secret_key = (cfg.get("secretKey") or os.environ.get("STRIPE_API_KEY", "")).strip()
-    webhook_secret = (cfg.get("webhookSecret") or os.environ.get("STRIPE_WEBHOOK_SECRET", "")).strip()
-
-    # Only the SIGNATURE secret (webhook_secret) is required to verify
-    # incoming events. The api key (secret_key) is only needed if we have
-    # to call back into Stripe (e.g. to retrieve a PaymentIntent for a
-    # `charge.refunded` event). When Stripe is unconfigured altogether,
-    # we still log + ack so the dashboard doesn't hit 100 % error.
-    import stripe as _stripe  # type: ignore
-    if secret_key:
-        _stripe.api_key = secret_key
-
-    # ── Verify signature & parse event ────────────────────────────────────
-    event: Optional[Dict[str, Any]] = None
-    try:
-        if webhook_secret:
-            event_obj = _stripe.Webhook.construct_event(body, sig_header, webhook_secret)
-            event = event_obj if isinstance(event_obj, dict) else dict(event_obj)
-        else:
-            # Without a configured secret we still parse the JSON (test mode).
-            # We log the warning so it's obvious in production to set the secret.
-            logger.warning("[stripe-webhook] no webhook_secret configured — running unverified")
-            import json as _json
-            event = _json.loads(body.decode("utf-8") or "{}")
-    except _stripe.error.SignatureVerificationError:
-        logger.warning("[stripe-webhook] signature verification failed")
-        return JSONResponse(status_code=400, content={"error": "invalid_signature"})
-    except Exception as ex:
-        logger.exception("[stripe-webhook] payload parse failed")
-        return JSONResponse(status_code=400, content={"error": f"invalid_payload: {ex}"})
-
-    event_id = (event or {}).get("id") or ""
-    event_type = (event or {}).get("type", "")
-    obj = ((event or {}).get("data") or {}).get("object") or {}
-
-    if not event_id or not event_type:
-        logger.warning("[stripe-webhook] event has no id or type — ack and skip")
-        return {"received": True, "ignored": "no_event_metadata"}
-
-    # ── Idempotency check ─────────────────────────────────────────────────
-    # Race-safe: try to insert first; if the unique index trips, we know
-    # this exact event has already been processed.
-    now_iso = datetime.now(timezone.utc).isoformat()
-    try:
-        await db.webhook_events.insert_one({
-            "event_id": event_id,
-            "type": event_type,
-            "object_id": obj.get("id"),
-            "payment_intent": obj.get("payment_intent") or (obj.get("id") if obj.get("object") == "payment_intent" else None),
-            "session_id": obj.get("id") if obj.get("object") == "checkout.session" else None,
-            "received_at": now_iso,
-            "status": "processing",
-            "raw": event,
-        })
-    except Exception as ex:
-        # DuplicateKeyError → already processed
-        ex_name = type(ex).__name__
-        if "DuplicateKey" in ex_name or "duplicate key" in str(ex).lower():
-            logger.info("[stripe-webhook] duplicate event_id=%s — idempotent skip", event_id)
-            return {"received": True, "type": event_type, "idempotent": True}
-        logger.exception("[stripe-webhook] webhook_events insert failed")
-        # Continue processing — it's better to risk a duplicate than to drop the event
-
-    # ── Mirror the event in stripe_events for full audit (existing collection) ──
-    try:
-        await db.stripe_events.insert_one({
-            "id": event_id,
-            "type": event_type,
-            "created_at": now_iso,
-            "object_id": obj.get("id"),
-            "raw": event,
-        })
-    except Exception:
-        pass
-
-    # ── Process relevant event types ──────────────────────────────────────
-    relevant_events = (
-        "checkout.session.completed",
-        "checkout.session.async_payment_succeeded",
-        "checkout.session.async_payment_failed",
-        "checkout.session.expired",
-        "payment_intent.succeeded",
-        "payment_intent.payment_failed",
-        "payment_intent.canceled",
-        "payment_intent.processing",
-        "charge.refunded",
-        "charge.refund.updated",
-    )
-
-    cabinet_result: Dict[str, Any] = {"skipped": True, "reason": "irrelevant_event"}
-    legacy_ok = True
-    cabinet_ok = True
-
-    if event_type in relevant_events:
-        # Charge events carry a Charge object — for cabinet matching we want
-        # the parent PaymentIntent. Retrieve it once and re-dispatch.
-        # Skip the retrieve when secret_key is unavailable (test/dev mode
-        # without Stripe) — fall back to the raw charge object which still
-        # carries metadata.payment_id we can use for cabinet matching.
-        if event_type.startswith("charge.") and obj.get("payment_intent") and secret_key:
-            try:
-                pi = await asyncio.to_thread(
-                    lambda: _stripe.PaymentIntent.retrieve(
-                        obj["payment_intent"], expand=["charges"]
-                    )
-                )
-                pi_dict = pi.to_dict() if hasattr(pi, "to_dict") else dict(pi)
-            except Exception:
-                logger.exception("[stripe-webhook] failed to refresh PI on refund")
-                pi_dict = obj
-        else:
-            pi_dict = obj
-
-        # 1) Legacy admin invoice payments
-        try:
-            await _record_payment_from_stripe(pi_dict, event_type)
-        except Exception:
-            legacy_ok = False
-            logger.exception("[stripe-webhook] _record_payment_from_stripe failed")
-
-        # 2) Cabinet-source payments (new flow)
-        try:
-            cabinet_result = await _confirm_cabinet_payment(pi_dict, event_type)
-        except Exception:
-            cabinet_ok = False
-            logger.exception("[stripe-webhook] _confirm_cabinet_payment failed")
-
-    # ── Mark event as processed ───────────────────────────────────────────
-    try:
-        await db.webhook_events.update_one(
-            {"event_id": event_id},
-            {"$set": {
-                "status": "ok" if (legacy_ok and cabinet_ok) else "partial",
-                "processed_at": datetime.now(timezone.utc).isoformat(),
-                "cabinet_result": cabinet_result,
-                "legacy_ok": legacy_ok,
-                "cabinet_ok": cabinet_ok,
-            }},
-        )
-    except Exception:
-        pass
-
-    logger.info(
-        "[stripe-webhook] processed event_id=%s type=%s legacy_ok=%s cabinet=%s",
-        event_id, event_type, legacy_ok, cabinet_result,
-    )
-
-    # Always 200 — Stripe will retry on any non-2xx response which would
-    # produce the dashboard's 100 % error rate.
-    return {
-        "received": True,
-        "type": event_type,
-        "event_id": event_id,
-        "cabinet": cabinet_result,
-        "ok": legacy_ok and cabinet_ok,
-    }
 
 
 # Phase 4 / C-1 — was @fastapi_app.on_event("startup") at this site.
@@ -18615,22 +16718,6 @@ async def _services_startup_hook():
         pass
 
 
-@fastapi_app.get("/api/services")
-async def list_services_public(category: str = "", active_only: bool = True):
-    """Public/staff list of services (managers + clients show this list).
-
-    Phase 5.3 / C-6: collection access migrated to
-    ``ServiceCatalogRepository.list_by_name``. Both
-    ``active_only=True`` (production) and ``active_only=False``
-    (no production caller but public contract retained)
-    branches route through the same repository verb.
-    """
-    from app.repositories import ServiceCatalogRepository
-    items = await ServiceCatalogRepository(db).list_by_name(
-        category=(category or None),
-        active_only=active_only,
-    )
-    return {"success": True, "items": items}
 
 
 # admin_services CRUD moved to app/routers/admin_services.py (Wave 2B/Batch 10)
@@ -18642,18 +16729,6 @@ async def list_services_public(category: str = "", active_only: bool = True):
 # moved WITH the router.
 
 
-@fastapi_app.get("/api/workflow-templates")
-async def public_workflow_templates():
-    """Public read (managers need this when creating custom lines).
-
-    Phase 5.3 / C-1: collection access migrated to
-    ``WorkflowTemplateRepository.list_templates(order="asc")``.
-    Sort direction is part of the public contract -- chronological
-    (oldest first) for managers building custom lines.
-    """
-    from app.repositories.workflow_templates import WorkflowTemplateRepository
-    items = await WorkflowTemplateRepository(db).list_templates(order="asc")
-    return {"success": True, "items": items}
 
 
 # ─── Manager invoice builder ────────────────────────────────────────
@@ -18673,96 +16748,8 @@ from app.utils.money import _round_money  # noqa: F401  -- compat re-export
 
 
 
-@fastapi_app.post("/api/manager/invoices", dependencies=[Depends(require_manager_or_admin)])
-async def manager_create_invoice(data: Dict[str, Any] = Body(...), user: dict = Depends(require_manager_or_admin)):
-    """Manager creates an invoice with multiple service line-items.
-
-    body = {
-      customerId: "...",            # required
-      currency: "USD",              # optional
-      dueDate: "2026-06-01",        # optional
-      notes: "...",                 # optional
-      items: [
-        { service_id?, name, price, qty }, ...
-      ]
-    }
-    """
-    customer_id = (data.get("customerId") or data.get("customer_id") or "").strip()
-    if not customer_id:
-        raise HTTPException(400, "customerId is required")
-
-    items_in = data.get("items") or []
-    if not isinstance(items_in, list) or not items_in:
-        raise HTTPException(400, "items must be a non-empty array")
-
-    # Resolve services from DB to capture canonical metadata
-    services_index = {}
-    if any((it or {}).get("service_id") for it in items_in):
-        ids = [it.get("service_id") for it in items_in if it.get("service_id")]
-        # Phase 5.3 / C-6: cross-domain READ from BillingDomain →
-        # ServiceCatalog via the repository. Permitted by §7.1.
-        from app.repositories import ServiceCatalogRepository
-        for s in await ServiceCatalogRepository(db).find_by_ids(ids):
-            services_index[s["id"]] = s
-
-    norm_items = []
-    total = 0.0
-    currency = (data.get("currency") or "USD").upper()
-    for raw in items_in:
-        sid = (raw or {}).get("service_id") or None
-        svc = services_index.get(sid) if sid else None
-        name = (raw.get("name") or (svc or {}).get("name") or "").strip()
-        if not name:
-            continue
-        price = _round_money(raw.get("price") if raw.get("price") is not None else (svc or {}).get("default_price", 0))
-        qty = int(raw.get("qty") or (svc or {}).get("default_qty") or 1)
-        line_total = _round_money(price * qty)
-        total += line_total
-        norm_items.append({
-            "id": str(uuid.uuid4()),
-            "service_id": sid,
-            "service_code": (svc or {}).get("code"),
-            "name": name,
-            "description": raw.get("description") or (svc or {}).get("description"),
-            "category": (svc or {}).get("category"),
-            "price": price,
-            "qty": qty,
-            "line_total": line_total,
-            "workflow": (svc or {}).get("workflow") or [],
-        })
-
-    if not norm_items:
-        raise HTTPException(400, "items must contain at least one valid line")
-
-    inv_id = f"inv_{int(datetime.now(timezone.utc).timestamp())}_{uuid.uuid4().hex[:6]}"
-    invoice = {
-        "id": inv_id,
-        "customerId": customer_id,
-        "managerId": user.get("id"),
-        "managerEmail": user.get("email"),
-        "items": norm_items,
-        "amount": _round_money(total),
-        "total": _round_money(total),
-        "currency": currency,
-        "status": "pending",
-        "notes": (data.get("notes") or "").strip(),
-        "dueDate": data.get("dueDate"),
-        "description": data.get("description") or (norm_items[0]["name"] if len(norm_items) == 1 else f"{len(norm_items)} services"),
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "created_by": user.get("email") or user.get("id"),
-    }
-    await db.invoices.insert_one(invoice)
-    invoice.pop("_id", None)
-    return {"success": True, "invoice": invoice}
 
 
-@fastapi_app.get("/api/manager/invoices/my", dependencies=[Depends(require_manager_or_admin)])
-async def manager_list_my_invoices(user: dict = Depends(require_manager_or_admin), limit: int = 100):
-    role = (user.get("role") or "").lower()
-    q = {} if role in ("master_admin", "owner", "admin", "team_lead") else {"managerId": user.get("id")}
-    cursor = db.invoices.find(q, {"_id": 0}).sort("created_at", -1).limit(int(limit))
-    items = await cursor.to_list(length=int(limit))
-    return {"success": True, "items": items}
 
 
 # ─── Invoice lifecycle (send / cancel / mark-paid) ────────────────────
@@ -18775,95 +16762,10 @@ async def _can_act_on_invoice(invoice: Dict[str, Any], user: Dict[str, Any]) -> 
     return False
 
 
-@fastapi_app.patch("/api/invoices/{invoice_id}/send", dependencies=[Depends(require_manager_or_admin)])
-async def invoice_send(invoice_id: str, user: dict = Depends(require_manager_or_admin)):
-    inv = await db.invoices.find_one({"id": invoice_id})
-    if not inv:
-        raise HTTPException(404, "Invoice not found")
-    if not await _can_act_on_invoice(inv, user):
-        raise HTTPException(403, "Forbidden")
-    new_status = "sent" if inv.get("status") in (None, "draft") else "pending"
-    await db.invoices.update_one(
-        {"id": invoice_id},
-        {"$set": {"status": new_status, "sentAt": datetime.now(timezone.utc).isoformat()}},
-    )
-    fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
-    try:
-        await sio.emit("invoice:sent", {"invoiceId": invoice_id, "customerId": inv.get("customerId")})
-    except Exception:
-        pass
-    # Fire business event
-    try:
-        import notifications as _notif
-        customer = await db.customers.find_one({"id": inv.get("customerId")}, {"_id": 0}) or {}
-        await _notif.emit(_notif.EVENT_INVOICE_SENT, {
-            "invoice": fresh, "customer": customer,
-            "manager": {"id": inv.get("managerId"), "email": inv.get("managerEmail")},
-        })
-    except Exception:
-        logger.exception("[notif] emit invoice_sent failed")
-    return {"success": True, "invoice": fresh}
 
 
-@fastapi_app.patch("/api/invoices/{invoice_id}/cancel", dependencies=[Depends(require_manager_or_admin)])
-async def invoice_cancel(invoice_id: str, user: dict = Depends(require_manager_or_admin)):
-    inv = await db.invoices.find_one({"id": invoice_id})
-    if not inv:
-        raise HTTPException(404, "Invoice not found")
-    if not await _can_act_on_invoice(inv, user):
-        raise HTTPException(403, "Forbidden")
-    if inv.get("status") == "paid":
-        raise HTTPException(400, "Cannot cancel a paid invoice")
-    await db.invoices.update_one(
-        {"id": invoice_id},
-        {"$set": {"status": "cancelled", "cancelledAt": datetime.now(timezone.utc).isoformat()}},
-    )
-    fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
-    return {"success": True, "invoice": fresh}
 
 
-@fastapi_app.patch("/api/invoices/{invoice_id}/mark-paid", dependencies=[Depends(require_manager_or_admin)])
-async def invoice_mark_paid(invoice_id: str, data: Dict[str, Any] = Body(default={}), user: dict = Depends(require_manager_or_admin)):
-    """Manual payment confirmation (cash, bank transfer, etc).
-    Marks invoice as paid AND auto-creates the order workflow — same path
-    as the Stripe webhook so manager UX is identical regardless of channel.
-    """
-    inv = await db.invoices.find_one({"id": invoice_id})
-    if not inv:
-        raise HTTPException(404, "Invoice not found")
-    if not await _can_act_on_invoice(inv, user):
-        raise HTTPException(403, "Forbidden")
-    if inv.get("status") == "paid":
-        # idempotent — return existing
-        fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
-        order = await db.orders.find_one({"invoiceId": invoice_id}, {"_id": 0})
-        return {"success": True, "invoice": fresh, "order": order, "already_paid": True}
-
-    method = (data or {}).get("method") or "manual"
-    note = (data or {}).get("note") or ""
-    await db.invoices.update_one(
-        {"id": invoice_id},
-        {"$set": {
-            "status": "paid",
-            "paidAt": datetime.now(timezone.utc).isoformat(),
-            "paymentMethod": method,
-            "paidBy": user.get("email") or user.get("id"),
-            "paymentNote": note,
-        }},
-    )
-    fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
-    order = {}
-    try:
-        # Phase 5.5 / C — order-creation orchestration retired from server.py
-        # to ``app.services.orders.create_order_from_invoice``. Lazy import
-        # preserves the legacy ``invoice_mark_paid`` → orchestration call shape
-        # 1:1 and avoids hoisting an extra top-level import in the bootstrap
-        # path.
-        from app.services.orders import create_order_from_invoice
-        order = await create_order_from_invoice(fresh)
-    except Exception:
-        logger.exception("[invoice/mark-paid] failed to auto-create order")
-    return {"success": True, "invoice": fresh, "order": order}
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -18907,134 +16809,16 @@ def _recalc_order_status(steps: List[Dict[str, Any]]) -> str:
 
 # Admin / staff order list moved to app/routers/admin_orders.py (Wave 2B/Batch 8)
 
-@fastapi_app.get("/api/team/orders", dependencies=[Depends(require_manager_or_admin)])
-async def team_list_orders(user: dict = Depends(require_manager_or_admin), status: str = "", manager_id: str = "", limit: int = 200):
-    """Team-lead view: all orders. Regular manager sees only their own."""
-    role = (user.get("role") or "").lower()
-    query: Dict[str, Any] = {}
-    if role in ("manager",):
-        query["managerId"] = user.get("id")
-    elif manager_id:
-        query["managerId"] = manager_id
-    if status:
-        query["status"] = status
-    cursor = db.orders.find(query, {"_id": 0}).sort("created_at", -1).limit(int(limit))
-    items = await cursor.to_list(length=int(limit))
-    return {"success": True, "items": items}
 
 
-@fastapi_app.get("/api/manager/orders", dependencies=[Depends(require_manager_or_admin)])
-async def manager_list_orders(user: dict = Depends(require_manager_or_admin), limit: int = 100):
-    role = (user.get("role") or "").lower()
-    query = {} if role in ("master_admin", "owner", "admin", "team_lead") else {"managerId": user.get("id")}
-    cursor = db.orders.find(query, {"_id": 0}).sort("created_at", -1).limit(int(limit))
-    items = await cursor.to_list(length=int(limit))
-    return {"success": True, "items": items}
 
 
-@fastapi_app.get("/api/orders/{order_id}", dependencies=[Depends(require_manager_or_admin)])
-async def get_order(order_id: str, user: dict = Depends(require_manager_or_admin)):
-    o = await db.orders.find_one({"id": order_id}, {"_id": 0})
-    if not o:
-        raise HTTPException(404, "Order not found")
-    role = (user.get("role") or "").lower()
-    if role == "manager" and o.get("managerId") != user.get("id"):
-        raise HTTPException(403, "Forbidden")
-    return {"success": True, "order": o}
 
 
-@fastapi_app.patch("/api/orders/{order_id}/steps/{step_id}", dependencies=[Depends(require_manager_or_admin)])
-async def update_order_step(order_id: str, step_id: str, data: Dict[str, Any] = Body(...), user: dict = Depends(require_manager_or_admin)):
-    """Set a step's status. data = {status: 'pending'|'in_progress'|'done', note?: str}"""
-    new_status = (data.get("status") or "").lower()
-    if new_status not in ("pending", "in_progress", "done", "skipped"):
-        raise HTTPException(400, "Invalid status")
-
-    o = await db.orders.find_one({"id": order_id})
-    if not o:
-        raise HTTPException(404, "Order not found")
-    role = (user.get("role") or "").lower()
-    if role == "manager" and o.get("managerId") != user.get("id"):
-        raise HTTPException(403, "Forbidden")
-
-    steps = o.get("steps") or []
-    found = None
-    for s in steps:
-        if s.get("id") == step_id:
-            s["status"] = new_status
-            if new_status == "in_progress" and not s.get("started_at"):
-                s["started_at"] = datetime.now(timezone.utc).isoformat()
-            if new_status == "done":
-                s["completed_at"] = datetime.now(timezone.utc).isoformat()
-            if data.get("note"):
-                s["note"] = data["note"]
-            found = s
-            break
-    if not found:
-        raise HTTPException(404, "Step not found")
-
-    overall = _recalc_order_status(steps)
-    await db.orders.update_one(
-        {"id": order_id},
-        {"$set": {"steps": steps, "status": overall, "updated_at": datetime.now(timezone.utc).isoformat()}},
-    )
-
-    # Live notify the customer cabinet
-    try:
-        await sio.emit("order:step_updated", {
-            "orderId": order_id,
-            "customerId": o.get("customerId"),
-            "stepId": step_id,
-            "stepStatus": new_status,
-            "orderStatus": overall,
-        })
-    except Exception:
-        pass
-
-    fresh = await db.orders.find_one({"id": order_id}, {"_id": 0})
-
-    # Fire order_finished event when the overall flips to `completed`
-    if overall == "completed" and (o.get("status") != "completed"):
-        try:
-            import notifications as _notif
-            inv = await db.invoices.find_one({"id": fresh.get("invoiceId")}, {"_id": 0}) or {}
-            customer = await db.customers.find_one({"id": fresh.get("customerId")}, {"_id": 0}) or {}
-            manager = None
-            if fresh.get("managerId"):
-                manager = await db.users.find_one({"id": fresh.get("managerId")}, {"_id": 0})
-            manager = manager or {"id": fresh.get("managerId"), "email": fresh.get("managerEmail")}
-            await _notif.emit(_notif.EVENT_ORDER_FINISHED, {
-                "invoice": inv, "order": fresh, "customer": customer, "manager": manager,
-            })
-        except Exception:
-            logger.exception("[notif] emit order_finished failed")
-
-    return {"success": True, "order": fresh}
 
 
-@fastapi_app.post("/api/orders/{order_id}/notes", dependencies=[Depends(require_manager_or_admin)])
-async def add_order_note(order_id: str, data: Dict[str, Any] = Body(...), user: dict = Depends(require_manager_or_admin)):
-    body = (data.get("body") or "").strip()
-    if not body:
-        raise HTTPException(400, "body is required")
-    note = {
-        "id": str(uuid.uuid4()),
-        "author": user.get("email") or user.get("id"),
-        "role": (user.get("role") or "").lower(),
-        "body": body,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    r = await db.orders.update_one({"id": order_id}, {"$push": {"notes": note}, "$set": {"updated_at": note["created_at"]}})
-    if r.matched_count == 0:
-        raise HTTPException(404, "Order not found")
-    return {"success": True, "note": note}
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/orders")
-async def customer_orders(customer_id: str):
-    cursor = db.orders.find({"customerId": customer_id}, {"_id": 0}).sort("created_at", -1).limit(50)
-    items = await cursor.to_list(length=50)
-    return {"success": True, "items": items}
 
 
 
@@ -19123,20 +16907,8 @@ async def process_login_approval(approval_id: str, data: Dict[str, Any] = Body(.
     """Process login approval"""
     return {"success": True}
 
-@fastapi_app.get("/api/manager-ai/lead/{lead_id}")
-async def manager_ai_lead(lead_id: str):
-    """AI insights for lead"""
-    return {"success": True, "insights": {"recommendation": "Follow up within 24h", "score": 75}}
 
-@fastapi_app.get("/api/manager-ai/user/{user_id}")
-async def manager_ai_user(user_id: str):
-    """AI insights for user"""
-    return {"success": True, "insights": {"performance": "Good", "suggestions": []}}
 
-@fastapi_app.get("/api/deal-engine/evaluate")
-async def deal_engine_evaluate(vin: Optional[str] = None, price: Optional[int] = None):
-    """Evaluate deal"""
-    return {"success": True, "evaluation": {"score": 75, "recommendation": "Good deal", "risks": []}}
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -20183,326 +17955,8 @@ async def ext_drifting():
     }
 
 
-@fastapi_app.get("/api/control/overview")
-async def control_overview():
-    """Single-fetch aggregator for the admin Control Center page.
-
-    Returns the data needed to render:
-      * a SYSTEM STATUS bar (red / yellow / green),
-      * the EXTENSION STATUS card,
-      * the unified SOURCES grid (BitMotors / WestMotors / Lemon /
-        AuctionAuto / Extension layer),
-      * a PERFORMANCE summary,
-      * an ALERTS list.
-
-    The payload is intentionally flat — UI is just rendering, not
-    deriving state.
-    """
-    health = _ms_health()
-    clients_payload = {
-        "total": len(_ms_get_clients()),
-        "online": sum(1 for c in _ms_get_clients() if c.get("online")),
-        "clients": _ms_get_clients(),
-    }
-    sources = health.get("sources", {}) or {}
-
-    # ── BitMotors live tier (from circuit-breaker stats inside vin_service) ──
-    try:
-        from vin_service import get_circuit_stats
-        cb = get_circuit_stats() or {}
-    except Exception:
-        cb = {}
-    bm_search = cb.get("bitmotors_search") or {}
-    bm_page = cb.get("bitmotors_page") or {}
-    bm_open = bool(bm_search.get("is_open")) or bool(bm_page.get("is_open"))
-
-    # ── WestMotors INDEX tier ─────────────────────────────────────────────
-    wm_status_doc: dict = {}
-    try:
-        wm_status_doc = await db.westmotors_state.find_one(  # type: ignore[name-defined]
-            {"_id": "v1"}
-        ) or {}
-    except Exception:
-        pass
-
-    # ── Lemon INDEX tier ──────────────────────────────────────────────────
-    lemon_status_doc: dict = {}
-    try:
-        lemon_status_doc = await db.lemon_state.find_one(  # type: ignore[name-defined]
-            {"_id": "v1"}
-        ) or {}
-    except Exception:
-        pass
-
-    # ── Extension layer aggregate ─────────────────────────────────────────
-    ext_caps = ["poctra", "carsfromwest", "autoauctionhistory", "salvagebid"]
-    ext_layer_calls = sum(int((sources.get(s) or {}).get("calls") or 0) for s in ext_caps)
-    ext_layer_hits = sum(int((sources.get(s) or {}).get("hits") or 0) for s in ext_caps)
-    ext_layer_errs = sum(int((sources.get(s) or {}).get("errors") or 0) for s in ext_caps)
-    ext_layer_p50 = max(
-        (int((sources.get(s) or {}).get("latency_p50_ms") or 0) for s in ext_caps),
-        default=0,
-    )
-    ext_layer_p95 = max(
-        (int((sources.get(s) or {}).get("latency_p95_ms") or 0) for s in ext_caps),
-        default=0,
-    )
-    ext_clients_online = clients_payload["online"]
-
-    # ── compose unified source rows ───────────────────────────────────────
-    def status_for(calls: int, errors: int, healthy: bool, drifting: bool, degraded: bool) -> str:
-        if not healthy or degraded:
-            return "down"
-        if drifting:
-            return "drift"
-        if errors > 0 and calls > 0 and (errors / max(calls, 1)) > 0.2:
-            return "warn"
-        return "ok"
-
-    rows: list[dict] = []
-
-    rows.append({
-        "key": "bitmotors",
-        "label": "BitMotors",
-        "tier": "LIVE",
-        "calls": int(bm_search.get("total_calls") or 0)
-                + int(bm_page.get("total_calls") or 0),
-        "hits": int(bm_search.get("total_success") or 0)
-                + int(bm_page.get("total_success") or 0),
-        "errors": int(bm_search.get("total_failures") or 0)
-                  + int(bm_page.get("total_failures") or 0),
-        "latency_p50_ms": int(bm_search.get("latency_p50_ms") or 0),
-        "latency_p95_ms": int(bm_search.get("latency_p95_ms") or 0),
-        "hit_ratio": round(
-            (int(bm_search.get("total_success") or 0)
-             + int(bm_page.get("total_success") or 0))
-            / max(1, int(bm_search.get("total_calls") or 0)
-                     + int(bm_page.get("total_calls") or 0)),
-            3,
-        ),
-        "status": "down" if bm_open else "ok",
-        "circuit_open": bm_open,
-    })
-
-    wm_calls = int(wm_status_doc.get("total_lookups") or 0)
-    wm_hits = int(wm_status_doc.get("total_hits") or 0)
-    wm_errs = int(wm_status_doc.get("total_errors") or 0)
-    wm_p50 = int(wm_status_doc.get("latency_p50_ms") or 0)
-    rows.append({
-        "key": "westmotors",
-        "label": "WestMotors",
-        "tier": "INDEX",
-        "calls": wm_calls,
-        "hits": wm_hits,
-        "errors": wm_errs,
-        "latency_p50_ms": wm_p50,
-        "latency_p95_ms": int(wm_status_doc.get("latency_p95_ms") or 0),
-        "hit_ratio": round(wm_hits / max(1, wm_calls), 3) if wm_calls else 0.0,
-        "status": "ok",
-    })
-
-    lm_calls = int(lemon_status_doc.get("total_lookups") or 0)
-    lm_hits = int(lemon_status_doc.get("total_hits") or 0)
-    lm_errs = int(lemon_status_doc.get("total_errors") or 0)
-    rows.append({
-        "key": "lemon",
-        "label": "Lemon",
-        "tier": "INDEX",
-        "calls": lm_calls,
-        "hits": lm_hits,
-        "errors": lm_errs,
-        "latency_p50_ms": int(lemon_status_doc.get("latency_p50_ms") or 0),
-        "latency_p95_ms": int(lemon_status_doc.get("latency_p95_ms") or 0),
-        "hit_ratio": round(lm_hits / max(1, lm_calls), 3) if lm_calls else 0.0,
-        "status": "ok",
-    })
-
-    aa = sources.get("auctionauto") or {}
-    aa_status = (
-        "down" if aa.get("circuit_open") else
-        "drift" if aa.get("drifting") else
-        "ok"
-    )
-    rows.append({
-        "key": "auctionauto",
-        "label": "AuctionAuto",
-        "tier": "HTTP",
-        "calls": int(aa.get("calls") or 0),
-        "hits": int(aa.get("hits") or 0),
-        "errors": int(aa.get("errors") or 0),
-        "latency_p50_ms": int(aa.get("latency_p50_ms") or 0),
-        "latency_p95_ms": int(aa.get("latency_p95_ms") or 0),
-        "hit_ratio": float(aa.get("hit_ratio") or 0),
-        "status": aa_status,
-        "drift_ratio": aa.get("drift_ratio"),
-    })
-
-    rows.append({
-        "key": "extension",
-        "label": "Extension Layer",
-        "tier": "EXT",
-        "calls": ext_layer_calls,
-        "hits": ext_layer_hits,
-        "errors": ext_layer_errs,
-        "latency_p50_ms": ext_layer_p50,
-        "latency_p95_ms": ext_layer_p95,
-        "hit_ratio": round(ext_layer_hits / max(1, ext_layer_calls), 3)
-                     if ext_layer_calls else 0.0,
-        "status": "down" if ext_clients_online == 0 else "ok",
-        "clients_online": ext_clients_online,
-        "subsources": ext_caps,
-    })
-
-    # ── overall system status logic ───────────────────────────────────────
-    # Architecture: primary sources (BitMotors LIVE / WestMotors INDEX /
-    # Lemon INDEX / AuctionAuto HTTP) work INDEPENDENTLY — if at least
-    # one of them is up, the parser can serve VIN lookups. Extension is
-    # only used as a CF-bypass FALLBACK for poctra/cfw/aah/salvagebid.
-    # System should NOT be marked DEGRADED just because Extension is
-    # offline — that's a partial degradation, not a full outage.
-    primary_keys = {"bitmotors", "westmotors", "lemon", "auctionauto"}
-    primary_rows = [r for r in rows if r["key"] in primary_keys]
-    primary_up = [r for r in primary_rows if r["status"] == "ok"]
-    primary_down = [r for r in primary_rows if r["status"] == "down"]
-    ext_down = (ext_clients_online == 0)
-
-    alerts: list[str] = []
-    if ext_down:
-        alerts.append(
-            "No extension clients — Cloudflare-protected sources (poctra/cfw/aah/salvagebid) "
-            "are temporarily offline. Primary sources still serve VINs."
-        )
-    for r in rows:
-        if r["key"] == "extension":
-            continue  # extension alert handled above
-        if r["status"] == "down":
-            alerts.append(f"{r['label']} is down")
-        elif r["status"] == "drift":
-            alerts.append(f"{r['label']} is drifting (parser may be returning bad data)")
-        elif r["status"] == "warn":
-            alerts.append(
-                f"{r['label']} has elevated error rate "
-                f"({int((r['errors']/max(r['calls'],1))*100)}%)"
-            )
-    for d in health.get("drifting_sources") or []:
-        alerts.append(f"Source '{d}' silent drift detected")
-    # Unhealthy clients (silent-death detection)
-    for c in clients_payload["clients"]:
-        if c.get("unhealthy"):
-            alerts.append(
-                f"Client {c.get('label') or c.get('client_id')} marked unhealthy "
-                f"(success rate {int((c.get('success_rate_recent') or 0)*100)}%)"
-            )
-
-    # ── Status decision tree (primary-first) ─────────────────────────────
-    if not primary_up:
-        # ZERO primary sources available — parser cannot serve VINs at all.
-        # This is the only true "DEGRADED" state.
-        system_status = "red"
-        system_label = "DEGRADED"
-    elif primary_down or ext_down or any(r["status"] in ("warn", "drift") for r in primary_rows):
-        # At least 1 primary source is up — parser IS serving VINs, but
-        # not at 100% capacity (some sources offline / extension offline).
-        system_status = "yellow"
-        system_label = "PARTIAL"
-    else:
-        # All primary sources OK + extension layer OK.
-        system_status = "green"
-        system_label = "OK"
-
-    # ── performance aggregate ─────────────────────────────────────────────
-    aggregate_calls = sum(r["calls"] for r in rows)
-    aggregate_hits = sum(r["hits"] for r in rows)
-    aggregate_errors = sum(r["errors"] for r in rows)
-    nonzero_p50 = [r["latency_p50_ms"] for r in rows if r["latency_p50_ms"] > 0]
-    nonzero_p95 = [r["latency_p95_ms"] for r in rows if r["latency_p95_ms"] > 0]
-    perf = {
-        "p50_ms": int(sum(nonzero_p50) / len(nonzero_p50)) if nonzero_p50 else 0,
-        "p95_ms": int(max(nonzero_p95)) if nonzero_p95 else 0,
-        "hit_rate": round(aggregate_hits / max(1, aggregate_calls), 3) if aggregate_calls else 0.0,
-        "error_rate": round(aggregate_errors / max(1, aggregate_calls), 3) if aggregate_calls else 0.0,
-        "total_calls": aggregate_calls,
-    }
-
-    # Build human-readable reason explaining current system status
-    if system_status == "green":
-        reason = "All primary sources + extension layer healthy"
-    elif system_status == "yellow":
-        reason_parts = []
-        if primary_down:
-            reason_parts.append(
-                f"{len(primary_down)}/{len(primary_rows)} primary sources offline ("
-                + ", ".join(r["label"] for r in primary_down) + ")"
-            )
-        if ext_down:
-            reason_parts.append("Extension layer offline (CF-protected sources)")
-        warn_rows = [r for r in primary_rows if r["status"] in ("warn", "drift")]
-        if warn_rows:
-            reason_parts.append(
-                f"{len(warn_rows)} source(s) elevated error rate"
-            )
-        reason = (
-            f"Parser ACTIVE via {len(primary_up)}/{len(primary_rows)} primary source(s)"
-            + (" • " + " • ".join(reason_parts) if reason_parts else "")
-        )
-    else:  # red
-        reason = "All primary sources offline — VIN lookups cannot be served"
-
-    return {
-        "system": {
-            "status": system_status,
-            "label": system_label,
-            "reason": reason,
-            "primary_up": [r["key"] for r in primary_up],
-            "primary_down": [r["key"] for r in primary_down],
-        },
-        "extension": {
-            "online": ext_clients_online,
-            "total": clients_payload["total"],
-            "clients": clients_payload["clients"],
-            "max_active_jobs": 3,  # mirror MAX_ACTIVE_JOBS in ext background.js
-            "queue_depth": int(health.get("queue_depth") or 0),
-            "in_flight": int(health.get("results_in_flight") or 0),
-            "obs_cache_vins": int(health.get("observation_cache_vins") or 0),
-        },
-        "sources": rows,
-        "performance": perf,
-        "alerts": alerts[:20],
-        "ts": int(time.time()),
-    }
 
 
-@fastapi_app.post("/api/control/debug/probe", dependencies=[Depends(require_master_admin)])
-async def control_debug_probe(payload: dict):
-    """Run a VIN/LOT probe through the resolver and report which source
-    answered (used by the admin DEBUG block).
-
-    Body: {"query": "5YJSA1E25HF199047"}
-    """
-    q = (payload or {}).get("query") or (payload or {}).get("vin") or ""
-    q = q.strip()
-    if not q:
-        raise HTTPException(status_code=400, detail="query required")
-    try:
-        from vin_service import get_car_by_vin
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"resolver unavailable: {e}")
-
-    t0 = time.time()
-    res = await get_car_by_vin(q)
-    dt_ms = int((time.time() - t0) * 1000)
-    return {
-        "query": q,
-        "found": bool(res.get("found")),
-        "source": res.get("source"),
-        "latency_ms": dt_ms,
-        "title": (res.get("data") or {}).get("title"),
-        "year": (res.get("data") or {}).get("year"),
-        "make": (res.get("data") or {}).get("make"),
-        "model": (res.get("data") or {}).get("model"),
-        "image_count": (res.get("data") or {}).get("image_count")
-                       or len((res.get("data") or {}).get("images") or []),
-    }
 
 
 @fastapi_app.post("/api/ext/validate")
@@ -20523,47 +17977,8 @@ async def ext_validate(payload: dict):
 # OPS GUARDIAN — alerter + auto-healer status & control
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.get("/api/control/ops/status", dependencies=[Depends(require_manager_or_admin)])
-async def ops_status():
-    """Read-only guardian snapshot for admin dashboards: which channels
-    are wired, last loop tick, counter of alerts/heals, active dedup keys.
-
-    Safe for any authenticated staff (manager / team_lead / admin / master_admin)
-    — we only surface booleans `channels.telegram` / `channels.webhook`
-    (no secrets). This mirrors the visibility rule of /api/control/overview."""
-    from ops_guardian import get_guardian_status
-    snap = get_guardian_status()
-    # Pull last 10 audit rows for the UI timeline.
-    try:
-        audit = await db.ops_audit.find(
-            {}, {"_id": 0}
-        ).sort("ts", -1).limit(10).to_list(length=10)
-    except Exception:
-        audit = []
-    return {**snap, "recent_audit": audit}
 
 
-@fastapi_app.post(
-    "/api/control/ops/test-alert",
-    dependencies=[Depends(require_master_admin)],
-)
-async def ops_test_alert(payload: dict = Body(default={})):
-    """Fire a synthetic alert through all configured channels.
-    Master-admin only — used to verify Telegram / webhook wiring from the UI
-    before a real incident occurs."""
-    from ops_guardian import emit_alert
-    title = (payload or {}).get("title") or "ops test alert"
-    message = (payload or {}).get("message") or "Synthetic alert from /test-alert."
-    severity = (payload or {}).get("severity") or "info"
-    sent = await emit_alert(
-        severity=severity,
-        title=title,
-        message=message,
-        context={"initiated_by": "admin ui"},
-        fingerprint=f"test_{int(time.time())}",  # always unique → bypass dedup
-        db=db,
-    )
-    return {"ok": True, "dispatched": sent}
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -23145,25 +20560,8 @@ async def customer_cabinet_dashboard_real(customer_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/orders")
-async def customer_cabinet_orders(customer_id: str):
-    await ensure_customer_seed(customer_id)
-    deals = await db.deals.find({'customerId': customer_id}).sort('created_at', -1).to_list(100)
-    return {'data': [serialize_doc(d) for d in deals]}
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/orders/{deal_id}")
-async def customer_cabinet_order_detail(customer_id: str, deal_id: str):
-    await ensure_customer_seed(customer_id)
-    deal = await db.deals.find_one({'id': deal_id, 'customerId': customer_id})
-    if not deal:
-        raise HTTPException(status_code=404, detail='Deal not found')
-    # include shipment
-    shipment = await db.shipments.find_one({'dealId': deal_id})
-    return {
-        'deal': serialize_doc(deal),
-        'shipment': serialize_doc(shipment) if shipment else None,
-    }
 
 
 @fastapi_app.get("/api/customer-cabinet/{customer_id}/requests")
@@ -23173,11 +20571,6 @@ async def customer_cabinet_requests(customer_id: str):
     return {'data': [serialize_doc(r) for r in requests]}
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/deposits")
-async def customer_cabinet_deposits(customer_id: str):
-    await ensure_customer_seed(customer_id)
-    deposits = await db.deposits.find({'customerId': customer_id}).sort('created_at', -1).to_list(50)
-    return {'data': [serialize_doc(d) for d in deposits]}
 
 
 @fastapi_app.get("/api/customer-cabinet/{customer_id}/timeline")
@@ -23296,61 +20689,10 @@ async def customer_cabinet_carfax(customer_id: str):
     return {'data': [serialize_doc(r) for r in items]}
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/contracts")
-async def customer_cabinet_contracts(customer_id: str):
-    await ensure_customer_seed(customer_id)
-    items = await db.contracts.find({'customerId': customer_id}).sort('created_at', -1).to_list(50)
-    return {'data': [serialize_doc(c) for c in items]}
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/invoices")
-async def customer_cabinet_invoices(customer_id: str):
-    await ensure_customer_seed(customer_id)
-    items = await db.invoices.find({'customerId': customer_id}).sort('created_at', -1).to_list(50)
-    return {'data': [serialize_doc(i) for i in items]}
 
 
-@fastapi_app.get("/api/customer-cabinet/{customer_id}/shipping")
-async def customer_cabinet_shipping(customer_id: str):
-    """Full shipping payload per customer — includes route, vessel, live ETA & events.
-
-    Shipments are enriched via ``serialize_journey`` so the client receives the
-    computed ``trackingHealth`` (ok / estimated / stale / no_data) and the
-    humanised ``emotionalText`` — both critical for the cabinet live pill and
-    the "Автомобіль в Атлантичному океані"-style status line.
-    """
-    await ensure_customer_seed(customer_id)
-    shipments = await db.shipments.find({'customerId': customer_id}).sort('created_at', -1).to_list(50)
-    result = []
-    for s in shipments:
-        # Make sure VIN-centric stages structure is present (legacy shipments).
-        try:
-            ensure_shipment_stages(s)
-        except Exception:
-            pass
-        # Derive trackingHealth / emotionalText / currentVessel etc.
-        journey = serialize_journey(s)
-        # Pull per-shipment event timeline.
-        events = await db.shipment_events.find({'shipmentId': s['id']}).sort('timestamp', -1).limit(20).to_list(20)
-        # Preserve any legacy top-level fields the cabinet template still reads,
-        # then overlay the richer serialize_journey view so the new UI gets all
-        # computed fields (trackingHealth, emotionalText, currentContainer, ...).
-        merged = {
-            **serialize_doc(s),
-            **journey,
-            'events': [
-                {
-                    'title': e.get('title') or e.get('description'),
-                    'description': e.get('title') or e.get('description'),
-                    'location': e.get('location'),
-                    'type': e.get('type'),
-                    'timestamp': e.get('timestamp').isoformat() if isinstance(e.get('timestamp'), datetime) else e.get('timestamp'),
-                }
-                for e in events
-            ] or journey.get('events') or [],
-        }
-        result.append(merged)
-    return {'data': result}
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -23582,176 +20924,12 @@ async def fetch_vessel_position_shipsgo(imo: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-@fastapi_app.get("/api/manager/tracking/providers", dependencies=[Depends(require_manager_or_admin)])
-async def tracking_providers_status():
-    """Return configuration status for all tracking providers."""
-    _tc = _tracking_snapshot()
-    return {
-        'success': True,
-        'providers': {
-            'vesselfinder': {
-                'name': 'VesselFinder (Master API)',
-                'purpose': 'Real-time vessel position by IMO',
-                'envVar': 'VESSELFINDER_API_KEY',
-                'configured': bool(_tc.vesselfinder_api_key),
-                'signUpUrl': 'https://www.vesselfinder.com/api',
-            },
-            'vesselfinder_fleet': {
-                'name': 'VesselFinder Fleet API',
-                'purpose': 'Whole-fleet positions (subscription to IMO list)',
-                'envVar': 'VESSELFINDER_FLEET_KEY',
-                'configured': bool(_tc.vesselfinder_fleet_key),
-                'signUpUrl': 'https://www.vesselfinder.com/api',
-            },
-            'shipsgo': {
-                'name': 'ShipsGo (Container API)',
-                'purpose': 'Container/VIN → IMO / ETA / ports',
-                'envVar': 'SHIPSGO_API_KEY',
-                'configured': bool(_tc.shipsgo_api_key),
-                'signUpUrl': 'https://shipsgo.com',
-            },
-            'shipsgo_fleet': {
-                'name': 'ShipsGo Fleet (Vessel)',
-                'purpose': 'Vessel position via ShipsGo Fleet API (alternative to VesselFinder)',
-                'envVar': 'SHIPSGO_FLEET_KEY',
-                'configured': bool(_tc.shipsgo_fleet_key),
-                'signUpUrl': 'https://shipsgo.com',
-            },
-            'aftership': {
-                'name': 'AfterShip',
-                'purpose': 'Universal fallback parcel tracker',
-                'envVar': 'AFTERSHIP_API_KEY',
-                'configured': bool(_tc.aftership_api_key),
-                'signUpUrl': 'https://www.aftership.com',
-            },
-        },
-        'hybridFlow': [
-            'VIN/Container → ShipsGo → get container + vessel IMO',
-            'IMO → VesselFinder OR ShipsGo Fleet → live lat/lng/speed/course',
-            'Cache 90s, interpolate ≤ 2h, fallback to SIMULATE',
-        ],
-    }
 
 
-@fastapi_app.get("/api/manager/tracking/search", dependencies=[Depends(require_manager_or_admin)])
-async def tracking_search(q: str = ""):
-    """Search internal DB by VIN / container / IMO / lot. Returns all matches."""
-    classification = _classify_query(q)
-    matches = await _lookup_in_db(q)
-    # attach latest vessel position when shipment has IMO
-    enriched_shipments = []
-    for s in matches['shipments']:
-        vessel = s.get('vessel') or {}
-        imo = vessel.get('imo')
-        pos = await fetch_vessel_position(imo) if imo else None
-        enriched_shipments.append({**s, 'vesselPosition': serialize_doc(pos) if pos else None})
-    return {
-        'success': True,
-        'query': q,
-        'classification': classification,
-        'data': {**matches, 'shipments': enriched_shipments},
-    }
 
 
-@fastapi_app.post("/api/manager/tracking/quick-track", dependencies=[Depends(require_manager_or_admin)])
-async def tracking_quick_track(payload: Dict[str, Any] = Body(...)):
-    """
-    On-demand tracking:
-      1. Try DB lookup (VIN / container / IMO)
-      2. If not found — call external container-tracking API (ShipsGo / AfterShip)
-      3. If container → IMO resolved → fetch vessel position
-    Returns best-available result with provenance.
-    """
-    q = str(payload.get('query', '')).strip()
-    if not q:
-        raise HTTPException(status_code=400, detail="query required")
-    classification = _classify_query(q)
-
-    result: Dict[str, Any] = {
-        'query': q,
-        'classification': classification,
-        'internal': None,
-        'external': None,
-        'vesselPosition': None,
-    }
-
-    # 1) internal
-    internal = await _lookup_in_db(q)
-    if any([internal['shipments'], internal['vehicles'], internal['deals']]):
-        result['internal'] = internal
-
-    # 2) determine IMO path
-    imo_to_fetch = None
-
-    if classification == 'imo':
-        imo_to_fetch = q
-    else:
-        # derive from internal shipment if any
-        if internal['shipments']:
-            v = (internal['shipments'][0].get('vessel') or {})
-            imo_to_fetch = v.get('imo')
-        # still no IMO — try external container-tracking
-        if not imo_to_fetch and classification in ('container', 'vin', 'generic'):
-            # Phase 5.5/H (2026-05-20) — canonical home is
-            # ``app/services/tracking_providers.external_container_lookup``.
-            # Lazy import keeps the module-load graph clean and matches
-            # the legacy ``_external_container_lookup`` resolution shape.
-            from app.services.tracking_providers import (
-                external_container_lookup,
-            )
-            ext = await external_container_lookup(q)
-            if ext:
-                result['external'] = ext
-                imo_to_fetch = ext.get('imo')
-
-    # 3) vessel position
-    if imo_to_fetch:
-        pos = await fetch_vessel_position(str(imo_to_fetch))
-        result['vesselPosition'] = serialize_doc(pos) if pos else None
-        result['imo'] = str(imo_to_fetch)
-
-    result['success'] = bool(
-        result.get('internal') or result.get('external') or result.get('vesselPosition')
-    )
-    return result
 
 
-@fastapi_app.post("/api/manager/tracking/attach", dependencies=[Depends(require_manager_or_admin)])
-async def tracking_attach_to_shipment(payload: Dict[str, Any] = Body(...)):
-    """
-    Manager action: attach IMO/vessel to a shipment (by shipmentId) and enable live tracking.
-    """
-    shipment_id = str(payload.get('shipmentId', '')).strip()
-    imo = str(payload.get('imo', '')).strip()
-    if not shipment_id or not imo:
-        raise HTTPException(status_code=400, detail='shipmentId and imo required')
-
-    vessel = {
-        'imo': imo,
-        'name': payload.get('vesselName'),
-        'attachedAt': datetime.now(timezone.utc),
-    }
-    r = await db.shipments.update_one(
-        {'id': shipment_id},
-        {'$set': {'vessel': vessel, 'trackingActive': True}},
-    )
-    if r.matched_count == 0:
-        raise HTTPException(status_code=404, detail='Shipment not found')
-
-    sh = await db.shipments.find_one({'id': shipment_id})
-    # trigger immediate tick
-    try:
-        await update_shipment_position(sh)
-    except Exception as e:
-        logger.warning(f"[TRACKING/attach] initial tick failed: {e}")
-
-    pos = await fetch_vessel_position(imo)
-    return {
-        'success': True,
-        'shipmentId': shipment_id,
-        'vessel': serialize_doc(vessel),
-        'vesselPosition': serialize_doc(pos) if pos else None,
-    }
 
 
 @fastapi_app.post("/api/admin/tracking/providers/configure", dependencies=[Depends(require_admin)])
@@ -23981,342 +21159,12 @@ class VFTransferVesselRequest(BaseModel):
 
 
 
-@fastapi_app.post("/api/shipments/{shipment_id}/vessel", dependencies=[Depends(require_manager_or_admin)])
-async def bind_vessel_to_shipment(shipment_id: str, payload: VFBindVesselRequest):
-    """
-    VIN-centric bind of a vessel (+ optional container) to a shipment.
-
-    THE KEY PRINCIPLE — we track the VIN's JOURNEY, not a single ship:
-      • Same-vessel rebind  → MERGE into active stage (non-destructive).
-      • Different vessel    → CLOSE active vessel stage (status=done) +
-                              APPEND a new vessel stage with status=active.
-                              Previous stage is kept in stages[] forever —
-                              this is the vessel history.
-
-    That way, when a cargo transships Ship A → Ship B in an intermediate port,
-    the UI naturally renders:
-
-        ✅ Stage 1 — Ship A (done,  MSC OSCAR)
-        🟠 Stage 2 — Ship B (active, AQUARIUS)
-        ⏳ Stage 3 — Land delivery (pending)
-
-    …without any extra modelling.
-    """
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    # Backfill legacy shipments without stages[] so the logic below always has
-    # a proper journey to work with.
-    ensure_shipment_stages(shipment)
-    if shipment.get("_stages_backfilled"):
-        await _persist_stages_backfill(shipment)
-
-    vessel_incoming = {
-        "name":  (payload.name or "").strip() or None,
-        "mmsi":  (payload.mmsi or "").strip() or None,
-        "imo":   (payload.imo or "").strip() or None,
-    }
-    if not any([vessel_incoming["mmsi"], vessel_incoming["imo"], vessel_incoming["name"]]):
-        raise HTTPException(status_code=400, detail="At least one of mmsi/imo/name required")
-
-    now = datetime.now(timezone.utc)
-    container_incoming: Optional[Dict[str, Any]] = None
-    if payload.container:
-        container_incoming = {
-            "number":     payload.container.strip(),
-            "sealNumber": (payload.containerSeal or "").strip() or None,
-            "boundAt":    now,
-        }
-
-    stages: List[Dict[str, Any]] = list(shipment.get("stages") or [])
-    current_stage_id: Optional[str] = shipment.get("currentStageId")
-
-    # Locate current stage (or the first active vessel stage).
-    cur_idx: Optional[int] = None
-    for idx, st in enumerate(stages):
-        if st.get("id") == current_stage_id:
-            cur_idx = idx
-            break
-    if cur_idx is None:
-        # fallback — first 'active' stage
-        for idx, st in enumerate(stages):
-            if st.get("status") == "active":
-                cur_idx = idx
-                break
-
-    # Determine if this is a vessel-change (new ship) or same-ship rebind.
-    def _vessel_key(v: Dict[str, Any]) -> str:
-        return "|".join([
-            (v.get("mmsi") or "").strip(),
-            (v.get("imo") or "").strip(),
-            (v.get("name") or "").strip().lower(),
-        ])
-
-    stage_is_vessel = (cur_idx is not None and stages[cur_idx].get("type") == "vessel")
-    cur_vessel = (stages[cur_idx].get("vessel") if cur_idx is not None else None) or {}
-    cur_vessel_key = _vessel_key(cur_vessel)
-    # "First bind" — stage has no vessel yet. Always merge (no stage split).
-    cur_has_vessel = cur_vessel_key != "||"
-    is_same_vessel = (
-        stage_is_vessel
-        and cur_has_vessel
-        and cur_vessel_key == _vessel_key(vessel_incoming)
-    )
-
-    created_new_stage = False
-    new_stage_id: Optional[str] = None
-    prev_vessel_snapshot: Optional[Dict[str, Any]] = None
-
-    # ── Branch A: same vessel OR first-ever bind OR non-vessel stage → merge.
-    merge_mode = (
-        (is_same_vessel or not stage_is_vessel or not cur_has_vessel)
-        and not payload.forceNewStage
-    )
-    if merge_mode:
-        if cur_idx is not None:
-            merged_vessel = {**(cur_vessel or {}), **{k: v for k, v in vessel_incoming.items() if v is not None}}
-            merged_vessel["boundAt"] = now
-            stages[cur_idx]["vessel"] = merged_vessel
-            if container_incoming:
-                prev_container = stages[cur_idx].get("container") or {}
-                stages[cur_idx]["container"] = {**prev_container, **container_incoming}
-            # If the current stage was non-vessel, promote its 'type' to 'vessel'
-            # so tracking kicks in.
-            if not stage_is_vessel:
-                stages[cur_idx]["type"] = "vessel"
-        else:
-            # No stage at all — create one (shouldn't happen after ensure_shipment_stages,
-            # but defensive).
-            new_stage = build_default_stages(
-                origin=shipment.get("origin"),
-                destination=shipment.get("destination"),
-                vessel={**vessel_incoming, "boundAt": now},
-            )[0]
-            if container_incoming:
-                new_stage["container"] = container_incoming
-            stages.append(new_stage)
-            current_stage_id = new_stage["id"]
-            new_stage_id = new_stage["id"]
-            created_new_stage = True
-
-    # ── Branch B: vessel changed → close current vessel stage + append new one.
-    else:
-        # Capture what we're transitioning away from for the event payload.
-        prev_vessel_snapshot = dict(cur_vessel) if cur_vessel else None
-        if cur_idx is not None and stages[cur_idx].get("status") == "active":
-            stages[cur_idx]["status"] = "done"
-            stages[cur_idx]["completedAt"] = now
-
-        # Build the new vessel stage. Use current stage's destination as the
-        # new stage's origin (most transshipments happen at a port).
-        label = payload.newStageLabel or "Нове судно"
-        prev_to = (stages[cur_idx].get("to") if cur_idx is not None else None)
-        prev_to_point = (stages[cur_idx].get("toPoint") if cur_idx is not None else None)
-        dest = shipment.get("destination") or {}
-        new_stage = {
-            "id":         f"stage_{int(now.timestamp())}_{len(stages)+1}",
-            "type":       "vessel",
-            "label":      (
-                f"{label} — {vessel_incoming.get('name') or 'нове судно'}"
-                if label == "Нове судно"
-                else label
-            ),
-            "from":       prev_to or (shipment.get("origin") or {}).get("name") or "Transfer",
-            "to":         dest.get("name") or "Destination",
-            "fromPoint":  prev_to_point or shipment.get("origin"),
-            "toPoint":    shipment.get("destination"),
-            "status":     "active",
-            "vessel":     {**vessel_incoming, "boundAt": now},
-            "container":  container_incoming,  # may be None — will merge later
-            "startedAt":  now,
-            "completedAt": None,
-        }
-        new_stage = _normalize_stage(new_stage, len(stages), len(stages) + 1)
-
-        # Insert directly AFTER the current stage (preserves any land/pending stages
-        # that were planned to happen after arrival).
-        insert_at = (cur_idx + 1) if cur_idx is not None else len(stages)
-        stages.insert(insert_at, new_stage)
-        current_stage_id = new_stage["id"]
-        new_stage_id = new_stage["id"]
-        created_new_stage = True
-
-    # Normalize the full stages list so ids/keys are sane.
-    stages = [_normalize_stage(s, i, len(stages)) for i, s in enumerate(stages)]
-
-    # Keep top-level `vessel` in sync for backwards compat (old UI still reads it).
-    cur_idx_final = next((i for i, s in enumerate(stages) if s.get("id") == current_stage_id), None)
-    top_vessel = (stages[cur_idx_final].get("vessel") if cur_idx_final is not None else None) or vessel_incoming
-    set_ops: Dict[str, Any] = {
-        "vessel":          top_vessel,
-        "stages":          stages,
-        "currentStageId":  current_stage_id,
-        "trackingActive":  True,
-        "updatedAt":       now,
-        "updated_at":      now,
-    }
-    # Top-level container (most-recent) for convenience.
-    if container_incoming:
-        set_ops["container"] = container_incoming
-    # If VIN was NOT in the shipment and operator typed it elsewhere, we don't
-    # overwrite it here (bind-by-vin handles VIN lookup separately).
-
-    await db.shipments.update_one({"id": shipment_id}, {"$set": set_ops})
-
-    # ── Side effects: events + Socket.IO push
-    customer_id = shipment.get("customerId")
-    if created_new_stage:
-        await add_shipment_event(
-            shipment_id,
-            "vessel_changed" if prev_vessel_snapshot else "vessel_assigned",
-            (
-                f"Судно змінено: {prev_vessel_snapshot.get('name') or '—'} → "
-                f"{vessel_incoming.get('name') or vessel_incoming.get('mmsi') or 'new vessel'}"
-                if prev_vessel_snapshot
-                else f"Судно призначено: {vessel_incoming.get('name') or vessel_incoming.get('mmsi')}"
-            ),
-            meta={
-                "previousVessel": prev_vessel_snapshot,
-                "newVessel":      vessel_incoming,
-                "newStageId":     new_stage_id,
-                "container":      container_incoming,
-            },
-            customer_id=customer_id,
-        )
-    else:
-        await add_shipment_event(
-            shipment_id,
-            "vessel_updated",
-            f"Оновлено дані судна: {vessel_incoming.get('name') or vessel_incoming.get('mmsi')}",
-            meta={"vessel": vessel_incoming, "container": container_incoming},
-            customer_id=customer_id,
-        )
-
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    return {
-        "ok": True,
-        "shipmentId": shipment_id,
-        "vessel": serialize_doc(top_vessel),
-        "container": serialize_doc(container_incoming) if container_incoming else None,
-        "createdNewStage": created_new_stage,
-        "newStageId":      new_stage_id,
-        "currentStageId":  current_stage_id,
-        "vesselStagesCount": sum(1 for s in stages if s.get("type") == "vessel"),
-        "shipment": serialize_journey(fresh) if fresh else None,
-    }
 
 
-@fastapi_app.post("/api/shipments/bind-by-vin", dependencies=[Depends(require_manager_or_admin)])
-@(_rate_limiter.limit("30/minute") if _rate_limiter else (lambda f: f))
-async def bind_vessel_by_vin(request: Request, response: Response, payload: VFBindByVinRequest):
-    """
-    VIN-first bind. Locates shipment by VIN, then delegates to the same
-    logic as /api/shipments/{id}/vessel.
-
-    Returns 404 if VIN has no active shipment yet (manager should create one).
-    """
-    vin = (payload.vin or "").strip().upper()
-    if not vin:
-        raise HTTPException(status_code=400, detail="vin is required")
-    shipment = await db.shipments.find_one({"vin": vin})
-    if not shipment:
-        # Try case-insensitive (some imports lowercase VINs)
-        shipment = await db.shipments.find_one({"vin": {"$regex": f"^{vin}$", "$options": "i"}})
-    if not shipment:
-        raise HTTPException(
-            status_code=404,
-            detail=f"VIN {vin} has no shipment. Create a shipment first (Admin → Shipments → +New).",
-        )
-    inner = VFBindVesselRequest(
-        mmsi=payload.mmsi,
-        imo=payload.imo,
-        name=payload.name,
-        container=payload.container,
-        containerSeal=payload.containerSeal,
-        forceNewStage=bool(payload.forceNewStage),
-        newStageLabel=payload.newStageLabel,
-    )
-    return await bind_vessel_to_shipment(shipment["id"], inner)
 
 
-@fastapi_app.post("/api/shipments/{shipment_id}/transfer-vessel", dependencies=[Depends(require_manager_or_admin)])
-@(_rate_limiter.limit("30/minute") if _rate_limiter else (lambda f: f))
-async def transfer_vessel_shipment(
-    request: Request, response: Response, shipment_id: str,
-    payload: VFTransferVesselRequest,
-    current_user: Dict[str, Any] = Depends(require_manager_or_admin),
-):
-    """
-    Explicit transshipment: always creates a new vessel stage, regardless of
-    whether the incoming ship matches the current one. Use this for manual
-    "Сменить судно" UX where the operator *intends* to record a ship change.
-    """
-    label = payload.label
-    if not label and payload.transferPort:
-        label = f"Перевалка в {payload.transferPort}"
-    req = VFBindVesselRequest(
-        mmsi=payload.mmsi,
-        imo=payload.imo,
-        name=payload.name,
-        container=payload.container,
-        containerSeal=payload.containerSeal,
-        forceNewStage=True,
-        newStageLabel=label or "Перевалка на нове судно",
-    )
-    result = await bind_vessel_to_shipment(shipment_id, req)
-    await audit(
-        "transfer-vessel", user=current_user, resource=f"shipment:{shipment_id}",
-        meta={"mmsi": payload.mmsi, "imo": payload.imo, "name": payload.name, "port": payload.transferPort},
-        request=request,
-    )
-    return result
 
 
-@fastapi_app.get("/api/shipments/{shipment_id}/vessel-history", dependencies=[Depends(require_manager_or_admin)])
-async def vessel_history(shipment_id: str):
-    """
-    Returns the full vessel/container history of a shipment's journey.
-
-    Derived from stages[] (no separate collection needed) — every stage of
-    type='vessel' contributes one history entry. Response is ordered
-    chronologically: [past ships..., current ship, (future ships)].
-    """
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    ensure_shipment_stages(shipment)
-    stages = shipment.get("stages") or []
-    history: List[Dict[str, Any]] = []
-    current_id = shipment.get("currentStageId")
-    for st in stages:
-        if st.get("type") != "vessel":
-            continue
-        vessel = st.get("vessel") or {}
-        history.append({
-            "stageId":     st.get("id"),
-            "label":       st.get("label"),
-            "status":      st.get("status"),
-            "isCurrent":   st.get("id") == current_id,
-            "from":        st.get("from"),
-            "to":          st.get("to"),
-            "vessel": {
-                "name":    vessel.get("name"),
-                "mmsi":    vessel.get("mmsi"),
-                "imo":     vessel.get("imo"),
-                "boundAt": vessel.get("boundAt"),
-            } if vessel else None,
-            "container":   st.get("container"),
-            "startedAt":   st.get("startedAt"),
-            "completedAt": st.get("completedAt"),
-        })
-    return {
-        "ok":             True,
-        "shipmentId":     shipment_id,
-        "vin":            shipment.get("vin"),
-        "vesselStages":   [serialize_doc(h) for h in history],
-        "currentStageId": current_id,
-        "totalVessels":   len(history),
-    }
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -24353,51 +21201,6 @@ async def vessel_history(shipment_id: str):
 # app/routers/admin_resolver.py in Phase 3.3 / C-1.
 
 
-@fastapi_app.post("/api/shipments/{shipment_id}/tick", dependencies=[Depends(require_manager_or_admin)])
-async def force_tick_shipment(shipment_id: str):
-    """
-    Force an immediate tracking update for a shipment. Canonical shape:
-
-        {
-          "ok": true,
-          "shipmentId": "...",
-          "position": {"lat": ..., "lng": ...},
-          "progress": 0.62,
-          "eta": "2026-05-04T15:00:00Z",
-          "source": "real_scraped" | "real" | "interpolated" | "simulated",
-          "currentStageId": "stage_..."
-        }
-
-    Runs the full REAL → INTERPOLATE → SIMULATE pipeline + movement sanity +
-    stage-gated VF fetch. Safe to call from the manager UI "force tick" button.
-    """
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
-    try:
-        await update_shipment_position(shipment)
-    except Exception as e:
-        logger.exception(f"[TICK] force_tick failed for {shipment_id}")
-        return {"ok": False, "shipmentId": shipment_id, "error": str(e)[:200]}
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    cur = fresh.get("currentPosition") or {}
-    return {
-        "ok": True,
-        "shipmentId": shipment_id,
-        "position": (
-            {"lat": cur.get("lat"), "lng": cur.get("lng")}
-            if isinstance(cur, dict) and cur.get("lat") is not None else None
-        ),
-        "progress": fresh.get("progress"),
-        "eta": fresh.get("liveEta") or fresh.get("eta"),
-        "source": fresh.get("trackingSource"),
-        "currentStageId": fresh.get("currentStageId"),
-        # Back-compat aliases (pre-existing clients may read these):
-        "success": True,
-        "currentPosition": serialize_doc(cur) if isinstance(cur, dict) else None,
-        "trackingSource": fresh.get("trackingSource"),
-        "liveEta": fresh.get("liveEta"),
-    }
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -24431,67 +21234,9 @@ class VFJobResult(BaseModel):
     fetchedAt: Optional[datetime] = None
 
 
-@fastapi_app.get("/api/extension/vesselfinder/download")
-async def vf_extension_download_public():
-    """
-    Public download for the VesselFinder Chrome extension as a ZIP (no admin auth).
-
-    Packs /app/backend/chrome_extension_vf/ as-is so the latest icons and popup
-    markup are always shipped. Managers set the CRM URL inside the popup.
-    """
-    import io
-    import zipfile
-    ext_dir = os.path.join(os.path.dirname(__file__), "chrome_extension_vf")
-    if not os.path.isdir(ext_dir):
-        raise HTTPException(status_code=404, detail="Extension source missing")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, _dirs, files in os.walk(ext_dir):
-            for f in files:
-                full = os.path.join(root, f)
-                rel = os.path.relpath(full, ext_dir)
-                if any(part.startswith('.') or part == '__pycache__' or part == 'dist' for part in rel.split(os.sep)):
-                    continue
-                with open(full, "rb") as fh:
-                    content = fh.read()
-                zf.writestr(rel.replace(os.sep, "/"), content)
-    buf.seek(0)
-    from fastapi.responses import Response
-    return Response(
-        content=buf.read(),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": 'attachment; filename="bibi-vesselfinder-extension.zip"',
-            "X-Extension-Version": "3.2.0",
-            "Cache-Control": "no-store",
-        },
-    )
 
 
 
-@fastapi_app.post("/api/vesselfinder/heartbeat", dependencies=[Depends(require_extension_hmac)])
-@(_rate_limiter.limit("10/minute") if _rate_limiter else (lambda f: f))
-async def vf_heartbeat(request: Request, response: Response, payload: VFHeartbeatRequest):
-    """Extension → CRM: says 'manager online, extension alive'.
-
-    Telemetry only — does NOT store VF cookies. Persisted in ``ext_heartbeat``
-    keyed by extensionVersion + managerEmail so we can show 'last seen' in UI.
-    """
-    now = datetime.now(timezone.utc)
-    await db.ext_heartbeat.update_one(
-        {"provider": "vesselfinder"},
-        {
-            "$set": {
-                "provider": "vesselfinder",
-                "lastHeartbeatAt": now,
-                "extensionVersion": payload.extensionVersion,
-                "userAgent": payload.userAgent or None,
-                "managerEmail": payload.managerEmail or None,
-            }
-        },
-        upsert=True,
-    )
-    return {"ok": True, "serverTime": now.isoformat().replace("+00:00", "Z")}
 
 
 def _build_bbox_for_shipment(shipment: Dict[str, Any]) -> Optional[str]:
@@ -24517,370 +21262,8 @@ def _build_bbox_for_shipment(shipment: Dict[str, Any]) -> Optional[str]:
     return _vf_route_to_bbox(route, pad_deg=5.0)
 
 
-@fastapi_app.get("/api/vesselfinder/jobs", dependencies=[Depends(require_extension_hmac)])
-@(_rate_limiter.limit("30/minute") if _rate_limiter else (lambda f: f))
-async def vf_jobs_list(request: Request, response: Response, limit: int = MAX_JOBS_PER_TICK):
-    """
-    Extension polls this to get the list of shipments to track.
-    Filters:
-      * trackingActive = true
-      * vessel has at least one of mmsi/imo/name
-      * skipped if TTL cache would be fresh (< 60s since last update)
-      * capped at limit (default 5 / tick, to avoid hammering VF)
-    """
-    limit = max(1, min(limit, 20))
-    # Kill switch: if TRACKING_ENABLED=false, return empty jobs list so the
-    # extension just idles without triggering any fetches.
-    if not tracking_enabled():
-        logger.info("[VF] jobs list requested while TRACKING_ENABLED=false — returning empty")
-        return {
-            "ok": True,
-            "serverTime": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "maxPerTick": limit,
-            "count": 0,
-            "jobs": [],
-            "killSwitch": True,
-        }
-    now = datetime.now(timezone.utc)
-    shipments_cursor = db.shipments.find(
-        {"trackingActive": True, "vessel": {"$exists": True, "$ne": None}}
-    ).sort("lastTrackingUpdate", 1)  # oldest first = fairness
-    jobs: List[Dict[str, Any]] = []
-    async for s in shipments_cursor:
-        if len(jobs) >= limit:
-            break
-        vessel = s.get("vessel") or {}
-        mmsi = (vessel.get("mmsi") or "").strip() or None
-        imo = (vessel.get("imo") or "").strip() or None
-        name = (vessel.get("name") or "").strip() or None
-        if not (mmsi or imo or name):
-            continue
-        # TTL skip
-        last_update = s.get("lastTrackingUpdate")
-        if isinstance(last_update, datetime):
-            if last_update.tzinfo is None:
-                last_update = last_update.replace(tzinfo=timezone.utc)
-            age = (now - last_update).total_seconds()
-            if age < 60:
-                continue
-        bbox = _build_bbox_for_shipment(s)
-        job_id = f"job_{s['id']}_{int(now.timestamp())}"
-        jobs.append({
-            "jobId": job_id,
-            "shipmentId": s["id"],
-            "bbox": bbox,
-            "target": {"mmsi": mmsi, "imo": imo, "name": name},
-            # Informational only — the extension v2.3+ ignores this field and
-            # uses its own ENDPOINT_CANDIDATES (now /api/pub/mp2 + /api/pub/sfl).
-            "endpoints": ["api-pub-mp2", "api-pub-sfl"],
-            "hint": {
-                "origin": s.get("origin"),
-                "destination": s.get("destination"),
-            },
-        })
-    return {
-        "ok": True,
-        "serverTime": now.isoformat().replace("+00:00", "Z"),
-        "maxPerTick": limit,
-        "count": len(jobs),
-        "jobs": jobs,
-    }
 
 
-@fastapi_app.post("/api/vesselfinder/jobs/result", dependencies=[Depends(require_extension_hmac)])
-@(_rate_limiter.limit("120/minute") if _rate_limiter else (lambda f: f))
-async def vf_jobs_result(request: Request, response: Response, result: VFJobResult):
-    """
-    Extension → CRM: raw payload from one of vesselfinder.com endpoints.
-    Backend parses it, matches target, updates shipment, emits Socket.IO.
-    """
-    # Kill switch — reject at the door so no state is mutated.
-    if not tracking_enabled():
-        try:
-            await audit("tracking_disabled_rejected", resource="vf_jobs_result", meta={"jobId": result.jobId})
-        except Exception:
-            pass
-        return {"ok": True, "accepted": False, "killSwitch": True}
-
-    shipment_id = result.shipmentId
-    if not shipment_id:
-        parts = (result.jobId or "").split("_")
-        if len(parts) >= 3:
-            shipment_id = "_".join(parts[1:-1])
-    if not shipment_id:
-        try:
-            await audit("invalid_payload", resource="vf_jobs_result", meta={"reason": "no_shipment_id", "jobId": result.jobId})
-        except Exception:
-            pass
-        raise HTTPException(status_code=400, detail="Cannot determine shipmentId")
-
-    shipment = await db.shipments.find_one({"id": shipment_id})
-    if not shipment:
-        try:
-            await audit("invalid_payload", resource="vf_jobs_result", meta={"reason": "shipment_not_found", "shipmentId": shipment_id})
-        except Exception:
-            pass
-        raise HTTPException(status_code=404, detail="Shipment not found")
-
-    now = datetime.now(timezone.utc)
-
-    # Serialize payload for debug storage (works for dict, list, or string)
-    def _snippet(p) -> str:
-        if p is None:
-            return ""
-        try:
-            import json as _json
-            return _json.dumps(p)[:4000]
-        except Exception:
-            return str(p)[:4000]
-
-    raw_snippet = _snippet(result.payload)
-    is_html = False
-    is_binary_payload = False
-    binary_size = 0
-    if isinstance(result.payload, str):
-        low = result.payload.lower()[:2000]
-        is_html = "<html" in low or "<!doctype" in low or "<body" in low
-    elif isinstance(result.payload, dict) and result.payload.get("format") == "binary-b64":
-        is_binary_payload = True
-        try:
-            binary_size = int(result.payload.get("size") or 0)
-        except Exception:
-            binary_size = 0
-        # compact snippet — don't store the whole base64 blob
-        raw_snippet = f"<binary-b64 size={binary_size} first32b64={(result.payload.get('data') or '')[:32]}>"
-
-    # Try to parse — even for ok:false (maybe partial payload is useful)
-    vessels: List[Dict[str, Any]] = []
-    match: Optional[Dict[str, Any]] = None
-    target = shipment.get("vessel") or {}
-    try:
-        if result.payload:
-            vessels = extract_vessels_from_payload(result.payload) or []
-            if vessels:
-                match = _vf_find_match(vessels, target)
-    except Exception as e:
-        logger.warning(f"[VF-JOBS] parse error: {e}")
-
-    # ALWAYS store debug entry so operator can see what VF returned
-    try:
-        if is_binary_payload:
-            ct_hint = "binary"
-        elif is_html:
-            ct_hint = "html"
-        elif isinstance(result.payload, (dict, list)):
-            ct_hint = "json"
-        elif isinstance(result.payload, str):
-            ct_hint = "text"
-        else:
-            ct_hint = result.contentTypeHint or None
-        # SECURITY: split storage.
-        # - `vf_payload_meta` holds small metadata only (ALWAYS written, TTL 7d).
-        # - `vf_payload_raw` stores the base64/text snippet ONLY when
-        #   PAYLOAD_DEBUG_STORE=1 (debug mode), TTL 24h via index.
-        meta_doc = {
-            "shipmentId": shipment_id,
-            "jobId": result.jobId,
-            "source": result.source,
-            "ok": bool(result.ok),
-            "status_code": result.status_code,
-            "error": result.error,
-            "contentType": result.contentType,
-            "contentTypeHint": ct_hint,
-            "rawSize": result.rawSize if result.rawSize is not None else binary_size,
-            "payloadLooksLikeHtml": is_html,
-            "vesselsInPayload": len(vessels),
-            "matched": bool(match),
-            "target": target,
-            "fetchedAt": result.fetchedAt or now,
-            "storedAt": now,
-        }
-        await db.vf_payload_meta.insert_one(meta_doc)
-        if PAYLOAD_DEBUG_STORE:
-            await db.vf_payload_raw.insert_one({
-                "shipmentId": shipment_id,
-                "jobId": result.jobId,
-                "source": result.source,
-                "payloadSnippet": raw_snippet,
-                "sampleVessels": vessels[:5],
-                "storedAt": now,
-            })
-    except Exception as e:
-        logger.warning(f"[VF-JOBS] debug store failed: {e}")
-
-    # ── Fail branches
-    # CRITICAL: legacy endpoints (mp2/sfl/refresh without /api/pub) were
-    # retired by VesselFinder in 2026-04. They always return 404. Treat
-    # those 404s as "skipped fallback", NOT as session failures — otherwise
-    # the fail counter explodes even when the primary endpoint is healthy.
-    LIVE_ENDPOINTS = {"api-pub-mp2", "api-pub-sfl"}
-    src = (result.source or "").lower()
-    is_legacy_fallback = src not in LIVE_ENDPOINTS
-    is_real_vf_failure = (not result.ok or result.error) and not (
-        is_legacy_fallback and (result.status_code == 404)
-    )
-
-    if not result.ok or result.error:
-        fail_reason = (result.error or f"http_{result.status_code}")[:120]
-        if is_real_vf_failure:
-            await db.ext_metrics.update_one(
-                {"provider": "vesselfinder"},
-                {
-                    "$inc": {"failCount": 1, "consecutiveFails": 1},
-                    "$set": {
-                        "provider": "vesselfinder",
-                        "lastFailAt": now,
-                        "lastFailShipment": shipment_id,
-                        "lastFailReason": fail_reason,
-                    },
-                },
-                upsert=True,
-            )
-            logger.warning(
-                f"[VF-JOBS] fetch error shipment={shipment_id} src={result.source} "
-                f"http={result.status_code} error={result.error} is_html={is_html}"
-            )
-        else:
-            logger.debug(
-                f"[VF-JOBS] skipped legacy 404 shipment={shipment_id} src={result.source} "
-                f"(live endpoint handles this now)"
-            )
-        return {"ok": False, "reason": fail_reason, "isHtml": is_html, "payloadSize": len(raw_snippet), "skipped": is_legacy_fallback}
-
-    if not match:
-        fail_reason = f"no_match_in_{len(vessels)}_vessels" if vessels else ("html_login_page" if is_html else "empty_payload")
-        # Track VF fetch success separately — if vessels>0 it means VF endpoint
-        # works and cookies are valid, just our target isn't in this bbox.
-        vf_fetch_ok = len(vessels) > 0 and not is_html
-        inc_fields = {"failCount": 1, "consecutiveFails": 1}
-        set_fields = {
-            "lastFailAt": now,
-            "lastFailShipment": shipment_id,
-            "lastFailReason": fail_reason,
-        }
-        if vf_fetch_ok:
-            inc_fields["vfFetchOkCount"] = 1
-            set_fields["lastVfFetchOkAt"] = now
-        await db.ext_metrics.update_one(
-            {"provider": "vesselfinder"},
-            {"$inc": inc_fields, "$set": {**set_fields, "provider": "vesselfinder"}},
-            upsert=True,
-        )
-        logger.info(
-            f"[VF-JOBS] no match shipment={shipment_id} "
-            f"source={result.source} vessels={len(vessels)} is_html={is_html} "
-            f"target_mmsi={target.get('mmsi')} target_imo={target.get('imo')} target_name={target.get('name')}"
-        )
-        return {"ok": False, "reason": fail_reason, "vesselsInPayload": len(vessels), "isHtml": is_html, "vfFetchOk": vf_fetch_ok}
-
-    # ✅ Real match → push into the same update pipeline
-    if not _is_valid_coord(match.get("lat"), match.get("lng")):
-        return {"ok": False, "reason": "invalid_coord"}
-
-    key_imo = str(match.get("imo") or target.get("imo") or f"mmsi-{match.get('mmsi') or target.get('mmsi')}")
-    position_doc = {
-        "imo": key_imo,
-        "mmsi": match.get("mmsi") or target.get("mmsi"),
-        "lat": float(match["lat"]),
-        "lng": float(match["lng"]),
-        "speed": match.get("speed"),
-        "course": match.get("course"),
-        "timestamp": match.get("timestamp"),
-        "fetched_at": now,
-        "source": f"vesselfinder_ext_{result.source or 'mp2'}",
-    }
-    await db.vessel_positions.update_one(
-        {"imo": key_imo}, {"$set": position_doc}, upsert=True
-    )
-    await db.ext_metrics.update_one(
-        {"provider": "vesselfinder"},
-        {
-            "$inc": {"successCount": 1},
-            "$set": {
-                "provider": "vesselfinder",
-                "lastSuccessAt": now,
-                "lastSuccessShipment": shipment_id,
-                "consecutiveFails": 0,
-            },
-        },
-        upsert=True,
-    )
-
-    try:
-        # ── Phase D: Auto Transfer Detection ─────────────────────
-        # If the live match MMSI differs from the currently-bound vessel,
-        # run the detector BEFORE update_shipment_position so the split
-        # (if any) is committed and the position lands on the new stage.
-        try:
-            cur_vessel = (shipment.get("vessel") or {})
-            match_mmsi = str(match.get("mmsi") or "").strip()
-            cur_mmsi = str(cur_vessel.get("mmsi") or "").strip()
-            if match_mmsi and cur_mmsi and match_mmsi != cur_mmsi:
-                # Score confidence using the same additive weights as
-                # ShipmentIdentityResolver so the two layers agree.
-                from shipment_identity_resolver import calculate_vessel_confidence  # type: ignore
-                candidate = {
-                    "name": match.get("name"),
-                    "mmsi": match.get("mmsi"),
-                    "imo": match.get("imo"),
-                    "confidence": 0.0,  # filled below
-                    "position": {"lat": match.get("lat"), "lng": match.get("lng")},
-                }
-                # Live VF payload is a strong source → base score 0.6 + weight-based bonus
-                base_conf = 0.60
-                bonus = calculate_vessel_confidence(
-                    {"name": match.get("name"), "mmsi": match.get("mmsi"), "imo": match.get("imo")},
-                    cur_vessel,
-                    route_match=bool(shipment.get("route")),
-                )
-                candidate["confidence"] = round(min(1.0, base_conf + bonus * 0.4), 3)
-                # Phase 3.2 / C-9 — was: detector = _auto_transfer_detector();
-                # td_res = await detector.process_shipment(shipment, candidate)
-                td_res = await identity_runtime.process_transfer(shipment, candidate)
-                if td_res.get("ok"):
-                    # Reload shipment so downstream update_shipment_position
-                    # operates on the NEW active stage.
-                    shipment = await db.shipments.find_one({"id": shipment_id}) or shipment
-                    # Emit socketio event about the transfer so clients refresh.
-                    # Phase 3.2 / C-9 — was: await sio.emit("shipment:update",
-                    # {...}, room=f"user_{customer_id}")
-                    # Routed through publish_shipment_update; kind="vessel_transferred"
-                    # matches Shape C in design-doc §4.  Payload forwarded VERBATIM.
-                    await identity_runtime.publish_shipment_update(
-                        {
-                            "shipmentId": shipment_id,
-                            "type": "vessel_transferred",
-                            "newStageId": td_res.get("newStageId"),
-                            "to": td_res.get("to"),
-                            "from": td_res.get("from"),
-                        },
-                        customer_id=shipment.get("customerId"),
-                        kind="vessel_transferred",
-                    )
-        except Exception as td_exc:
-            logger.warning(f"[VF-JOBS] transfer detector failed (non-fatal): {td_exc}")
-
-        await update_shipment_position(shipment)
-    except Exception as e:
-        logger.exception(f"[VF-JOBS] update_shipment_position failed for {shipment_id}: {e}")
-
-    fresh = await db.shipments.find_one({"id": shipment_id})
-    return {
-        "ok": True,
-        "shipmentId": shipment_id,
-        "match": {
-            "mmsi": match.get("mmsi"),
-            "imo": match.get("imo"),
-            "name": match.get("name"),
-            "lat": match["lat"],
-            "lng": match["lng"],
-            "speed": match.get("speed"),
-            "course": match.get("course"),
-        },
-        "trackingSource": fresh.get("trackingSource") if fresh else None,
-        "progress": fresh.get("progress") if fresh else None,
-        "vesselsInPayload": len(vessels),
-    }
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -24913,239 +21296,6 @@ async def vf_jobs_result(request: Request, response: Response, result: VFJobResu
 # RINGOSTAT PHASE 2 - MANAGER OUTCOME & DECISION ENGINE
 # ═══════════════════════════════════════════════════════════════════
 
-@fastapi_app.post("/api/manager/calls/{call_id}/outcome", dependencies=[Depends(require_manager_or_admin)])
-async def save_manager_call_outcome(
-    call_id: str,
-    data: Dict[str, Any] = Body(...),
-    current_user: Dict[str, Any] = Depends(require_manager_or_admin),
-):
-    """
-    Save call outcome and trigger Decision Engine.
-
-    Auth: enforced by ``require_manager_or_admin`` dependency. The
-    previous implementation also tried to verify the JWT manually with
-    a local ``verify_token()`` that used a different (placeholder)
-    JWT_SECRET than ``security.py`` — this caused every save to fail
-    with 401 "Invalid or expired token" even with a valid login token.
-    Phase IV-5 fix: rely entirely on the dependency and pull the user
-    out of its return value.
-    """
-    # User identity (already authenticated by dependency)
-    auth_user_id = (
-        (current_user or {}).get("id")
-        or (current_user or {}).get("_id")
-        or (current_user or {}).get("sub")
-    )
-    if not auth_user_id:
-        raise HTTPException(status_code=401, detail="Authenticated user missing id")
-
-    outcome = data.get('outcome')
-    outcome_note = data.get('outcome_note')
-    callback_at = data.get('callback_at')
-
-    if not outcome or not outcome_note:
-        raise HTTPException(status_code=400, detail="Outcome and note required")
-
-    # Find call
-    call = await db.ringostat_calls.find_one({"call_id": call_id})
-    if not call:
-        raise HTTPException(status_code=404, detail="Call not found")
-    
-    # Update call with outcome
-    now = datetime.now(timezone.utc)
-    await db.ringostat_calls.update_one(
-        {"call_id": call_id},
-        {
-            "$set": {
-                "outcome": outcome,
-                "outcome_note": outcome_note,
-                "callback_at": callback_at,
-                "outcome_saved_at": now,
-                "updated_at": now
-            }
-        }
-    )
-    
-    # Decision Engine - Create tasks based on outcome
-    lead_id = call.get('lead_id')
-    deal_id = call.get('deal_id')
-    manager_id = call.get('manager_id')
-    
-    task_created = None
-    
-    if outcome == 'interested':
-        # Create "Follow up" task
-        task = {
-            '_id': str(uuid.uuid4()),
-            'title': f'Follow up після дзвінку',
-            'description': outcome_note,
-            'type': 'follow_up',
-            'priority': 'medium',
-            'assigned_to': manager_id,
-            'lead_id': lead_id,
-            'deal_id': deal_id,
-            'call_id': call_id,
-            'deadline': now + timedelta(days=1),
-            'status': 'pending',
-            'created_at': now,
-            'updated_at': now
-        }
-        await db.tasks.insert_one(task)
-        task_created = task
-        
-        # 🔥 Mark lead as HOT
-        if lead_id:
-            await db.leads.update_one(
-                {'_id': lead_id},
-                {
-                    '$set': {
-                        'is_hot': True,
-                        'temperature': 85,
-                        'updated_at': now
-                    }
-                }
-            )
-
-        
-        # TODO: Score↑ (integrate with Score Engine)
-        
-    elif outcome == 'callback':
-        # Create callback task with specific deadline
-        deadline = datetime.fromisoformat(callback_at.replace('Z', '+00:00')) if callback_at else now + timedelta(hours=2)
-        
-        task = {
-            '_id': str(uuid.uuid4()),
-            'title': f'Передзвонити клієнту',
-            'description': outcome_note,
-            'type': 'callback',
-            'priority': 'high',
-            'assigned_to': manager_id,
-            'lead_id': lead_id,
-            'deal_id': deal_id,
-            'call_id': call_id,
-            'deadline': deadline,
-            'status': 'pending',
-            'created_at': now,
-            'updated_at': now
-        }
-        await db.tasks.insert_one(task)
-        task_created = task
-        
-    elif outcome == 'no_answer':
-        # Create task через 2 часа
-        task = {
-            '_id': str(uuid.uuid4()),
-            'title': f'Повторний дзвінок (не відповів)',
-            'description': outcome_note,
-            'type': 'callback',
-            'priority': 'medium',
-            'assigned_to': manager_id,
-            'lead_id': lead_id,
-            'deal_id': deal_id,
-            'call_id': call_id,
-            'deadline': now + timedelta(hours=2),
-            'status': 'pending',
-            'created_at': now,
-            'updated_at': now
-        }
-        await db.tasks.insert_one(task)
-        task_created = task
-        
-    elif outcome == 'vin_request':
-        # Create VIN task
-        task = {
-            '_id': str(uuid.uuid4()),
-            'title': f'Відправити VIN для клієнта',
-            'description': outcome_note,
-            'type': 'vin_search',
-            'priority': 'high',
-            'assigned_to': manager_id,
-            'lead_id': lead_id,
-            'deal_id': deal_id,
-            'call_id': call_id,
-            'deadline': now + timedelta(hours=4),
-            'status': 'pending',
-            'created_at': now,
-            'updated_at': now
-        }
-        await db.tasks.insert_one(task)
-        task_created = task
-        
-        # TODO: Trigger VIN Engine
-        
-    elif outcome == 'delivery_discussion':
-        # Create delivery follow-up task
-        task = {
-            '_id': str(uuid.uuid4()),
-            'title': f'Follow-up по доставці',
-            'description': outcome_note,
-            'type': 'follow_up',
-            'priority': 'medium',
-            'assigned_to': manager_id,
-            'lead_id': lead_id,
-            'deal_id': deal_id,
-            'call_id': call_id,
-            'deadline': now + timedelta(days=2),
-            'status': 'pending',
-            'created_at': now,
-            'updated_at': now
-        }
-        await db.tasks.insert_one(task)
-        task_created = task
-        
-    elif outcome == 'ready_deposit':
-        # Move deal to next stage
-        if deal_id:
-            # deals._id is a UUID string in this codebase — don't wrap in ObjectId()
-            try:
-                await db.deals.update_one(
-                    {"$or": [{"_id": deal_id}, {"id": deal_id}]},
-                    {
-                        "$set": {
-                            "stage": "deposit",
-                            "updated_at": now
-                        }
-                    }
-                )
-            except Exception as _e:
-                logger.warning(f"[outcome] deal stage update skipped: {_e}")
-
-        # Create deposit task
-        task = {
-            '_id': str(uuid.uuid4()),
-            'title': f'Прийняти депозит від клієнта',
-            'description': outcome_note,
-            'type': 'payment',
-            'priority': 'high',
-            'assigned_to': manager_id,
-            'lead_id': lead_id,
-            'deal_id': deal_id,
-            'call_id': call_id,
-            'deadline': now + timedelta(hours=24),
-            'status': 'pending',
-            'created_at': now,
-            'updated_at': now
-        }
-        await db.tasks.insert_one(task)
-        task_created = task
-
-    # Done — return success payload (Phase IV-5: function was falling
-    # off the end implicitly returning None → response body was `null`).
-    return {
-        "success": True,
-        "call_id": call_id,
-        "outcome": outcome,
-        "outcome_saved_at": now.isoformat(),
-        "task_created": (
-            {
-                "id": task_created.get("_id"),
-                "type": task_created.get("type"),
-                "title": task_created.get("title"),
-                "deadline": task_created.get("deadline").isoformat() if task_created.get("deadline") else None,
-            }
-            if task_created else None
-        ),
-    }
 
 
 # ==================== AI ANALYSIS ENDPOINTS ====================
@@ -25884,5 +22034,6 @@ async def lead_request_action(
 # ════════════════════════════════════════════════════════════════════════════
 from app.routers.calculations import router as _calculations_router  # noqa: E402
 fastapi_app.include_router(_calculations_router)
-from app.routers.payments import router as _payments_router  # noqa: E402
-fastapi_app.include_router(_payments_router)
+# [cleanup] Stripe payments router disabled — auto-payments / Stripe fully removed
+# from app.routers.payments import router as _payments_router  # noqa: E402
+# fastapi_app.include_router(_payments_router)
